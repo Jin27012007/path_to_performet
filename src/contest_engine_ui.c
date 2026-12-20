@@ -51,8 +51,8 @@ enum
 };
 
 #define TEXT_PAL    15
-#define MSG_COUNT   10
-#define MSG_LEN     96
+#define MSG_COUNT   14
+#define MSG_LEN     112
 #define MSG_WIDTH   134     // pixels inside the pink message box
 
 // BG2 layouts
@@ -201,33 +201,36 @@ static const u8 *const sCategoryNames[CONTEST_CATEGORIES_COUNT] =
     sText_CatCool, sText_CatBeauty, sText_CatCute, sText_CatSmart, sText_CatTough
 };
 
-static const u8 sText_IntApresentar[] = _("Apresentar");
-static const u8 sText_IntPreparar[]   = _("Preparar");
-static const u8 sText_IntManter[]     = _("Manter");
-static const u8 sText_IntArriscar[]   = _("Arriscar");
-static const u8 sText_IntFinalizar[]  = _("Finalizar");
-static const u8 *const sIntentNames[CE_INTENT_COUNT] =
+// plural, for what the judges and the audience say
+static const u8 *const sCategoryPlurals[CONTEST_CATEGORIES_COUNT] =
 {
-    sText_IntApresentar, sText_IntPreparar, sText_IntManter, sText_IntArriscar, sText_IntFinalizar
+    COMPOUND_STRING("LEGAIS"), COMPOUND_STRING("BELOS"), COMPOUND_STRING("FOFOS"),
+    COMPOUND_STRING("INTELIGENTES"), COMPOUND_STRING("DURÕES"),
 };
-static const u8 sText_DescApresentar[] = _("Apelo simples, sem\nestratégia.");
-static const u8 sText_DescPreparar[]   = _("Abre um combo para a\npróxima ação.");
-static const u8 sText_DescManter[]     = _("Prolonga o combo:\n+1 PA.");
-static const u8 sText_DescArriscar[]   = _("+50% PA, ou a metade\ne mais nervosismo.");
-static const u8 sText_DescFinalizar[]  = _("Fecha o combo: +2 PA,\n+1 por etapa.");
-static const u8 *const sIntentDescs[CE_INTENT_COUNT] =
+
+// the panel, from the left: the two new judges beside the original one
+static const u8 *const sJudgeNames[CE_JUDGES] =
 {
-    sText_DescApresentar, sText_DescPreparar, sText_DescManter, sText_DescArriscar, sText_DescFinalizar
+    COMPOUND_STRING("Lis"), COMPOUND_STRING("Otávio"), COMPOUND_STRING("Téo"),
 };
-static const u8 sText_ReasonNotStarter[]   = _("Este movimento não\ninicia combos.");
-static const u8 sText_ReasonNoCombo[]      = _("Nenhum combo\npreparado.");
-static const u8 sText_ReasonNotContinuer[] = _("Não continua o seu\ncombo.");
-static const u8 sText_ReasonMaxStages[]    = _("O combo já está no\nlimite.");
-static const u8 sText_ReasonLastRound[]    = _("Não há ação depois\ndesta.");
-static const u8 *const sReasons[] =
+
+// what a judge thought, by CE_JR_* ({STR_VAR_1} = category of the move, plural)
+static const u8 *const sJudgeThoughts[CE_JR_COUNT] =
 {
-    NULL, sText_ReasonNotStarter, sText_ReasonNoCombo, sText_ReasonNotContinuer, sText_ReasonMaxStages, sText_ReasonLastRound
+    [CE_JR_FAV_CAT]  = COMPOUND_STRING("Adoro golpes {STR_VAR_1}!"),
+    [CE_JR_THEME]    = COMPOUND_STRING("Combina com o concurso!"),
+    [CE_JR_COMBO]    = COMPOUND_STRING("Que combo bem executado!"),
+    [CE_JR_ORIGINAL] = COMPOUND_STRING("Ninguém tinha mostrado isso!"),
+    [CE_JR_STRONG]   = COMPOUND_STRING("Que apresentação forte!"),
+    [CE_JR_IMPACT]   = COMPOUND_STRING("Que presença de palco!"),
+    [CE_JR_BAD_CAT]  = COMPOUND_STRING("Golpes {STR_VAR_1} não me agradam."),
+    [CE_JR_REPEATED] = COMPOUND_STRING("Esse golpe de novo?"),
+    [CE_JR_RUDE]     = COMPOUND_STRING("Atrapalhar os outros é feio."),
+    [CE_JR_WEAK]     = COMPOUND_STRING("Faltou impacto..."),
+    [CE_JR_SLIP]     = COMPOUND_STRING("Vi aquele tropeço..."),
+    [CE_JR_BROKE]    = COMPOUND_STRING("Largou a sequência no meio..."),
 };
+
 static const u8 sText_CondHes[] = _("Hesitação");
 static const u8 sText_CondDes[] = _("Desgaste");
 static const u8 sText_CondExa[] = _("Exaustão");
@@ -255,7 +258,6 @@ enum
     ST_INTRO,
     ST_ROUND_INTRO,
     ST_CHOOSE_MOVE,
-    ST_CHOOSE_INTENT,
     ST_SEALED,
     ST_ACTION,
     ST_ACTION_MESSAGES,
@@ -270,7 +272,6 @@ struct CEScreen
 {
     u8 state;
     u8 moveCursor;
-    u8 intentCursor;
     u8 msgCount;
     u8 msgIndex;
     u8 paMsgIndex;
@@ -341,7 +342,7 @@ static void LoadOpponentParticipant(struct CEParticipant *p, const struct Contes
 static void SetupHallContest(void)
 {
     u32 i, n = 1;
-    CE_Init(gContestEngine, gSpecialVar_ContestCategory, Random32());
+    CE_Init(gContestEngine, gSpecialVar_ContestCategory, gSpecialVar_ContestRank, Random32());
     LoadPlayerParticipant(&gContestEngine->p[CE_PLAYER], &gPlayerParty[gContestMonPartyIndex]);
     StringCopy(gContestEngine->p[CE_PLAYER].trainerName, gSaveBlock2Ptr->playerName);
     sScreen->toContest[CE_PLAYER] = gContestPlayerMonIndex;
@@ -746,17 +747,17 @@ static void DrawMoveMenu(void)
         if (CE_GetInterference(move))
         {
             s = StringCopy(s, COMPOUND_STRING("  Interf. "));
-            ConvertIntToDecimalStringN(s, CE_GetInterference(move), STR_CONV_MODE_LEFT_ALIGN, 1);
+            s = ConvertIntToDecimalStringN(s, CE_GetInterference(move), STR_CONV_MODE_LEFT_ALIGN, 1);
         }
         PrintRight(WIN_MINFO, FONT_NORMAL, sScreen->buffer, 142, 0, sColorWhite);
 
         if (CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, move))
-            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Continua o seu combo!"), 2, 0, sColorMint);
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("COMBO! Continua a sequência."), 2, 0, sColorMint);
         else if (CE_GetComboKey(move))
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Pode iniciar um combo."), 2, 0, sColorWhite);
         else
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Não inicia combos."), 2, 0, sColorDisabled);
-        if (mc != NULL)
+        if (mc != NULL && (gContestEngine->features & CE_FEAT_CONDITIONS))
         {
             s = StringCopy(sScreen->buffer, COMPOUND_STRING("Causa "));
             s = StringCopy(s, sConditionNames[mc->condition]);
@@ -765,50 +766,10 @@ static void DrawMoveMenu(void)
             StringCopy(s, COMPOUND_STRING("%"));
             Print(WIN_MDESC, FONT_NORMAL, sScreen->buffer, 2, 16, sColorPink);
         }
-        else if (!CE_GetInterference(move))
+        else if (CE_GetInterference(move))
         {
-            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Sem interferência."), 2, 16, sColorDisabled);
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Atrapalha os rivais."), 2, 16, sColorPink);
         }
-    }
-    CopyWindowToVram(WIN_MINFO, COPYWIN_GFX);
-    CopyWindowToVram(WIN_MDESC, COPYWIN_GFX);
-}
-
-static void DrawIntentMenu(void)
-{
-    struct CEParticipant *p = &gContestEngine->p[CE_PLAYER];
-    u32 i;
-    u8 reason;
-    u8 *s;
-    FillWindowPixelBuffer(WIN_MLIST, PIXEL_FILL(0));
-    for (i = 0; i < CE_INTENT_COUNT; i++)
-    {
-        u8 y = i * 12;
-        bool8 ok = CE_CheckIntent(gContestEngine, CE_PLAYER, sScreen->moveCursor, i) == CE_REASON_OK;
-        if (i == sScreen->intentCursor)
-            Print(WIN_MLIST, FONT_SMALL, COMPOUND_STRING("▶"), 0, y, sColorWhite);
-        Print(WIN_MLIST, FONT_SMALL, sIntentNames[i], 8, y, ok ? sColorWhite : sColorDisabled);
-    }
-    CopyWindowToVram(WIN_MLIST, COPYWIN_GFX);
-
-    FillWindowPixelBuffer(WIN_MINFO, PIXEL_FILL(0));
-    FillWindowPixelBuffer(WIN_MDESC, PIXEL_FILL(0));
-    Print(WIN_MINFO, FONT_NORMAL, GetMoveName(p->moves[sScreen->moveCursor]), 2, 0, sColorYellow);
-    reason = CE_CheckIntent(gContestEngine, CE_PLAYER, sScreen->moveCursor, sScreen->intentCursor);
-    if (reason != CE_REASON_OK)
-    {
-        Print(WIN_MDESC, FONT_NORMAL, sReasons[reason], 2, 0, sColorPink);
-    }
-    else
-    {
-        s16 eff = CE_PreviewEfficiency(gContestEngine, CE_PLAYER, sScreen->moveCursor, sScreen->intentCursor);
-        Print(WIN_MDESC, FONT_NORMAL, sIntentDescs[sScreen->intentCursor], 2, 0, sColorWhite);
-        s = StringCopy(sScreen->buffer, COMPOUND_STRING("Efic. "));
-        if (eff >= 0)
-            *s++ = CHAR_PLUS;
-        s = FormatPA(s, eff);
-        StringCopy(s, COMPOUND_STRING("%"));
-        PrintRight(WIN_MINFO, FONT_NORMAL, sScreen->buffer, 142, 0, eff < 0 ? sColorPink : sColorMint);
     }
     CopyWindowToVram(WIN_MINFO, COPYWIN_GFX);
     CopyWindowToVram(WIN_MDESC, COPYWIN_GFX);
@@ -837,59 +798,121 @@ static void AddMessage(const u8 *str)
         StringCopy(sScreen->messages[sScreen->msgCount++], str);
 }
 
+// "Lis", "Lis e Téo", "Os jurados"
+static u8 *AppendJudgeNames(u8 *s, u8 mask)
+{
+    u32 j, n = 0, count = 0;
+    if (mask == (1 << CE_JUDGES) - 1)
+        return StringCopy(s, COMPOUND_STRING("Os jurados"));
+    for (j = 0; j < CE_JUDGES; j++)
+        if (mask & (1 << j))
+            count++;
+    for (j = 0; j < CE_JUDGES; j++)
+    {
+        if (!(mask & (1 << j)))
+            continue;
+        if (n > 0)
+            s = StringCopy(s, (n == count - 1) ? COMPOUND_STRING(" e ") : COMPOUND_STRING(", "));
+        s = StringCopy(s, sJudgeNames[j]);
+        n++;
+    }
+    return s;
+}
+
 static void BuildActionMessages(const struct CEActionReport *r)
 {
+    struct ContestEngine *ce = gContestEngine;
     u8 *b = sScreen->buffer, *s;
-    u32 k;
+    u8 cat = CE_GetMoveCategory(r->move);
+    u8 done = 0;
+    u32 j, k;
     sScreen->msgCount = 0;
     sScreen->msgIndex = 0;
 
-    // "X usou MOVE! (intent)"
+    // "X usou MOVE!" and what the move did to the sequence
     s = AppendName(b, r->actor);
     s = StringCopy(s, COMPOUND_STRING(" usou "));
     s = StringCopy(s, GetMoveName(r->move));
-    s = StringCopy(s, COMPOUND_STRING("!\n"));
-    if (r->intentDropped)
-        s = StringCopy(s, COMPOUND_STRING("O combo caiu: virou apresentação."));
-    else
-    {
-        s = StringCopy(s, COMPOUND_STRING("Intenção: "));
-        s = StringCopy(s, sIntentNames[r->intent]);
-        s = StringCopy(s, COMPOUND_STRING("."));
-    }
-    AddMessage(b);
-
-    if (r->comboEvent == CE_COMBO_EVENT_ABANDONED)
-        AddMessage(COMPOUND_STRING("O combo anterior foi abandonado."));
-    if (r->slip)
-        AddMessage(COMPOUND_STRING("O nervosismo atrapalhou a execução!"));
-    if (r->riskSuccess)
-        AddMessage(COMPOUND_STRING("O risco valeu a pena!"));
-    if (r->riskFail)
-        AddMessage(COMPOUND_STRING("O risco falhou... a apresentação\nperdeu força."));
+    s = StringCopy(s, COMPOUND_STRING("!"));
     switch (r->comboEvent)
     {
-    case CE_COMBO_EVENT_PREPARED:  AddMessage(COMPOUND_STRING("Combo preparado! A próxima ação\npode mantê-lo ou finalizá-lo.")); break;
-    case CE_COMBO_EVENT_MAINTAINED: AddMessage(COMPOUND_STRING("Combo mantido!")); break;
-    case CE_COMBO_EVENT_FINISHED:  AddMessage(COMPOUND_STRING("COMBO FINALIZADO!")); break;
-    case CE_COMBO_EVENT_LOST_THREAD: AddMessage(COMPOUND_STRING("Perdeu o fio do combo!")); break;
+    case CE_COMBO_EVENT_PREPARED:    s = StringCopy(s, COMPOUND_STRING("\nAbriu um combo!")); break;
+    case CE_COMBO_EVENT_FINISHED:    s = StringCopy(s, COMPOUND_STRING("\nCOMBO!")); break;
+    case CE_COMBO_EVENT_LOST_THREAD: s = StringCopy(s, COMPOUND_STRING("\nPerdeu o fio do combo!")); break;
+    case CE_COMBO_EVENT_ABANDONED:   s = StringCopy(s, COMPOUND_STRING("\nLargou o combo anterior.")); break;
     }
-    if (r->audienceFull)
-        AddMessage(COMPOUND_STRING("A plateia foi ao delírio! +2 PA"));
+    AddMessage(b);
+    if (r->slip)
+        AddMessage(COMPOUND_STRING("O nervosismo atrapalhou a execução!"));
 
-    // appeal points: the cards are refreshed when this message is shown
+    // appeal points, with where they came from; the cards are refreshed on this message
     sScreen->paMsgIndex = sScreen->msgCount;
     s = AppendName(b, r->actor);
     s = StringCopy(s, COMPOUND_STRING(" ganhou "));
     s = FormatPA(s, r->paGained);
-    s = StringCopy(s, COMPOUND_STRING(" PA."));
+    s = StringCopy(s, COMPOUND_STRING(" PA!\nGolpe "));
+    s = FormatPA(s, r->paMove);
     if (r->comboBonus)
     {
-        s = StringCopy(s, COMPOUND_STRING("\n(combo +"));
+        s = StringCopy(s, COMPOUND_STRING(", combo +"));
         s = FormatPA(s, r->comboBonus);
-        s = StringCopy(s, COMPOUND_STRING(")"));
+    }
+    if (r->audienceBonus)
+    {
+        s = StringCopy(s, COMPOUND_STRING(", plateia +"));
+        s = FormatPA(s, r->audienceBonus);
     }
     AddMessage(b);
+
+    // what the audience thought
+    StringCopy(gStringVar1, sCategoryNames[cat]);
+    StringCopy(gStringVar2, sCategoryNames[ce->category]);
+    s = NULL;
+    if (r->audienceFull)
+        s = StringExpandPlaceholders(b, COMPOUND_STRING("A plateia foi ao delírio! Golpe {STR_VAR_1} num concurso {STR_VAR_2}!"));
+    else if (r->audienceDelta > 0)
+    {
+        // the judges who only liked the theme say it together with the audience
+        u8 theme = 0;
+        for (j = 0; j < CE_JUDGES; j++)
+            if (r->judgeReaction[j] > 0 && r->judgeReason[j] == CE_JR_THEME)
+                theme |= 1 << j;
+        done |= theme;
+        if (theme == 0)
+            s = StringCopy(b, COMPOUND_STRING("A plateia vibrou: é o tema do concurso!"));
+        else if (theme == (1 << CE_JUDGES) - 1)
+            s = StringCopy(b, COMPOUND_STRING("Plateia e jurados: é o tema do concurso!"));
+        else
+        {
+            s = StringCopy(b, COMPOUND_STRING("Plateia"));
+            s = StringCopy(s, (theme & (theme - 1)) ? COMPOUND_STRING(", ") : COMPOUND_STRING(" e "));
+            s = AppendJudgeNames(s, theme);
+            s = StringCopy(s, COMPOUND_STRING(": é o tema do concurso!"));
+        }
+    }
+    else if (r->audienceDelta < 0)
+        s = StringExpandPlaceholders(b, COMPOUND_STRING("A plateia esfriou: golpe {STR_VAR_1} não combina com um concurso {STR_VAR_2}."));
+    if (s != NULL)
+        AddMessage(b);
+
+    // what each judge thought (one line per reason, judges with the same reason together)
+    for (j = 0; j < CE_JUDGES; j++)
+    {
+        u8 mask = 0, reason = r->judgeReason[j];
+        if ((done & (1 << j)) || r->judgeReaction[j] == 0 || reason == CE_JR_NONE)
+            continue;
+        for (k = j; k < CE_JUDGES; k++)
+        {
+            if (r->judgeReaction[k] != 0 && r->judgeReason[k] == reason)
+                mask |= 1 << k;
+        }
+        done |= mask;
+        StringCopy(gStringVar1, sCategoryPlurals[cat]);
+        s = AppendJudgeNames(b, mask);
+        s = StringCopy(s, COMPOUND_STRING(": "));
+        StringExpandPlaceholders(s, sJudgeThoughts[reason]);
+        AddMessage(b);
+    }
 
     if (r->shieldUp)
         AddMessage(COMPOUND_STRING("Está protegido de interferências\nnesta rodada."));
@@ -908,7 +931,7 @@ static void BuildActionMessages(const struct CEActionReport *r)
         else if (r->hitMask & (1 << k))
         {
             s = AppendName(b, k);
-            s = StringCopy(s, COMPOUND_STRING(" sofreu interferência!"));
+            s = StringCopy(s, COMPOUND_STRING(" foi atrapalhado!"));
             if (r->brokenMask & (1 << k))
                 s = StringCopy(s, COMPOUND_STRING("\nO combo dele foi rompido!"));
             AddMessage(b);
@@ -1026,15 +1049,30 @@ static void Task_ContestEngine(u8 taskId)
     case ST_FADE_IN:
         if (!gPaletteFade.active)
         {
-            u8 *s = StringCopy(gStringVar1, sCategoryNames[ce->category]);
-            *s = EOS;
-            ShowMessage(COMPOUND_STRING("Concurso {STR_VAR_1}! Novo motor:\nmovimento + intenção, 5 rodadas."));
+            StringCopy(gStringVar1, sCategoryNames[ce->category]);
+            ShowMessage(COMPOUND_STRING("Concurso {STR_VAR_1}! 5 rodadas: escolha um golpe por rodada. Golpes em sequência formam combos!"));
             sScreen->state = ST_INTRO;
         }
         break;
     case ST_INTRO:
         if (MessageDone())
+        {
+            // what this rank adds to the previous one
+            static const u8 *const sRankNews[] =
+            {
+                [CONTEST_RANK_SUPER]  = COMPOUND_STRING("Novo no Super: quem é atrapalhado fica nervoso e pode errar, e cada jurado tem o seu temperamento."),
+                [CONTEST_RANK_HYPER]  = COMPOUND_STRING("Novo no Hyper: alguns golpes causam condições que enfraquecem os rivais."),
+                [CONTEST_RANK_MASTER] = COMPOUND_STRING("Novo no Master: cada jurado tem uma especialidade. Observe as reações!"),
+            };
+            if (ce->rank >= CONTEST_RANK_SUPER && ce->rank <= CONTEST_RANK_MASTER && sScreen->msgIndex == 0)
+            {
+                sScreen->msgIndex = 1;
+                ShowMessage(sRankNews[ce->rank]);
+                break;
+            }
+            sScreen->msgIndex = 0;
             sScreen->state = ST_ROUND_INTRO;
+        }
         break;
     case ST_ROUND_INTRO:
         DrawAudience();
@@ -1043,7 +1081,7 @@ static void Task_ContestEngine(u8 taskId)
         ShowPerformer(CE_PLAYER);
         ConvertIntToDecimalStringN(gStringVar1, ce->round + 1, STR_CONV_MODE_LEFT_ALIGN, 1);
         StringCopy(gStringVar2, ce->p[CE_PLAYER].nickname);
-        ShowMessage(COMPOUND_STRING("Rodada {STR_VAR_1}! Escolha o movimento\ne a intenção de {STR_VAR_2}."));
+        ShowMessage(COMPOUND_STRING("Rodada {STR_VAR_1}! Escolha o golpe de {STR_VAR_2}."));
         sScreen->state = ST_CHOOSE_MOVE;
         sScreen->waitingInput = TRUE;
         break;
@@ -1077,41 +1115,7 @@ static void Task_ContestEngine(u8 taskId)
         else if (JOY_NEW(A_BUTTON))
         {
             PlaySE(SE_SELECT);
-            // default cursor on the strongest valid intent
-            sScreen->intentCursor = CE_INTENT_APRESENTAR;
-            if (CE_CheckIntent(ce, CE_PLAYER, sScreen->moveCursor, CE_INTENT_FINALIZAR) == CE_REASON_OK)
-                sScreen->intentCursor = CE_INTENT_FINALIZAR;
-            DrawIntentMenu();
-            sScreen->state = ST_CHOOSE_INTENT;
-        }
-        break;
-    case ST_CHOOSE_INTENT:
-        if (JOY_NEW(DPAD_UP | DPAD_DOWN))
-        {
-            s8 c = sScreen->intentCursor + (JOY_NEW(DPAD_DOWN) ? 1 : -1);
-            if (c >= 0 && c < CE_INTENT_COUNT)
-            {
-                PlaySE(SE_SELECT);
-                sScreen->intentCursor = c;
-                DrawIntentMenu();
-            }
-        }
-        else if (JOY_NEW(B_BUTTON))
-        {
-            PlaySE(SE_SELECT);
-            DrawMoveMenu();  // back to the move list
-            sScreen->state = ST_CHOOSE_MOVE;
-        }
-        else if (JOY_NEW(A_BUTTON))
-        {
-            if (CE_CheckIntent(ce, CE_PLAYER, sScreen->moveCursor, sScreen->intentCursor) != CE_REASON_OK)
-            {
-                PlaySE(SE_FAILURE);
-                break;
-            }
-            PlaySE(SE_SELECT);
             ce->p[CE_PLAYER].moveSlot = sScreen->moveCursor;
-            ce->p[CE_PLAYER].intent = sScreen->intentCursor;
             // the rivals choose at the same time, without seeing this choice
             for (i = 1; i < CE_PARTICIPANTS; i++)
                 CE_ChooseForAI(ce, i);

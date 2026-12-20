@@ -31,24 +31,17 @@ EWRAM_DATA struct ContestEngine *gContestEngine = NULL;
 
 // ---------------------------------------------------------------- PROV: provisional parameters
 #define PROV_INIT_SPEED_DIV         10      // iniciativa-base = velocidade-base / 10
-static const s8 sIntentInitiative[CE_INTENT_COUNT] = { 0, 0, +2, +3, -3 };  // Apresentar, Preparar, Manter, Arriscar, Finalizar
 #define PROV_INIT_RITMO             3       // Nature that favours/hinders Ritmo
 #define PROV_INIT_CAP               20
 #define PROV_TURN_ORDER_BOOST       10      // "+10 e um impulso moderado"
-#define PROV_RISK_SUCCESS           70      // % (minus nervousness / 5)
-#define PROV_RISK_WIN_MULT          150     // % of the adjusted PA
-#define PROV_RISK_FAIL_MULT         50
 #define PROV_SLIP_DIV               3       // slip chance = nervousness / 3 (%)
 #define PROV_SLIP_PENALTY           2000    // -20% efficiency
 #define PROV_NERV_PER_POINT         15      // per interference point, reduced by Estabilidade
 #define PROV_ESTAB_PER_POINT        10
 #define PROV_WORSEN_NERV            20
-#define PROV_RISK_FAIL_NERV         15
-#define PROV_RISK_FAIL_FOCO         20
-#define PROV_MAINTAIN_BONUS         100     // +1 PA
-#define PROV_FINISH_BONUS           200     // +2 PA, +1 per maintenance
-#define PROV_FINISH_CAP             400
-#define PROV_MAX_MAINTAIN           2       // Preparar + 2 Manter + Finalizar
+#define PROV_COMBO_BONUS            200     // +2 PA, +1 for each earlier link of a chain
+#define PROV_COMBO_CAP              400
+#define PROV_STRONG_PA              4       // the bold judge likes PA-base 4+, dislikes 1
 #define PROV_AUDIENCE_MAX           5
 #define PROV_AUDIENCE_BONUS         200     // +2 PA when the audience meter fills
 #define PROV_ROUND_NERV_DECAY       10
@@ -61,22 +54,18 @@ static const s8 sIntentInitiative[CE_INTENT_COUNT] = { 0, 0, +2, +3, -3 };  // A
 #define EFF_MAX     (+2000)
 #define COND_CAP    2500
 
-// Tendency tested by each intent (one NatureTag per action) and the training it uses
-static const u8 sIntentTendency[CE_INTENT_COUNT] =
+// Tendency tested by each kind of action (one NatureTag per action) and the training it uses
+static const u8 sActionTendency[CE_ACT_COUNT] =
 {
-    [CE_INTENT_APRESENTAR] = CE_TEND_NONE,
-    [CE_INTENT_PREPARAR]   = CE_TEND_EXPRESSIVIDADE,
-    [CE_INTENT_MANTER]     = CE_TEND_ESTABILIDADE,
-    [CE_INTENT_ARRISCAR]   = CE_TEND_CORAGEM,
-    [CE_INTENT_FINALIZAR]  = CE_TEND_CONCENTRACAO,
+    [CE_ACT_APPEAL] = CE_TEND_NONE,
+    [CE_ACT_START]  = CE_TEND_EXPRESSIVIDADE,
+    [CE_ACT_COMBO]  = CE_TEND_CONCENTRACAO,
 };
-static const u8 sIntentTraining[CE_INTENT_COUNT] =
+static const u8 sActionTraining[CE_ACT_COUNT] =
 {
-    [CE_INTENT_APRESENTAR] = CE_TRAIN_EXPRESSIVIDADE,
-    [CE_INTENT_PREPARAR]   = CE_TRAIN_EXPRESSIVIDADE,
-    [CE_INTENT_MANTER]     = CE_TRAIN_CONTROLE,
-    [CE_INTENT_ARRISCAR]   = CE_TRAIN_CORAGEM,
-    [CE_INTENT_FINALIZAR]  = CE_TRAIN_TECNICA,
+    [CE_ACT_APPEAL] = CE_TRAIN_EXPRESSIVIDADE,
+    [CE_ACT_START]  = CE_TRAIN_EXPRESSIVIDADE,
+    [CE_ACT_COMBO]  = CE_TRAIN_TECNICA,
 };
 // Training that compensates a hindered tendency
 static const u8 sTendencyCompensation[] =
@@ -161,8 +150,6 @@ static bool8 CE_Roll(struct ContestEngine *ce, s32 percentTimes100)
 
 u8 CE_GetNatureFavored(u8 nature)  { return sNatureTendencies[nature % NUM_NATURES][0]; }
 u8 CE_GetNatureHindered(u8 nature) { return sNatureTendencies[nature % NUM_NATURES][1]; }
-u8 CE_GetIntentTendency(u8 intent) { return sIntentTendency[intent]; }
-u8 CE_GetIntentTraining(u8 intent) { return sIntentTraining[intent]; }
 
 // PA-base (1-5) and interference points (0-2) of the catalogues, per original Contest effect
 u8 CE_GetPABase(u16 move)
@@ -236,38 +223,13 @@ bool8 CE_MoveContinuesCombo(const struct ContestEngine *ce, u8 who, u16 move)
     return p->combo.active && MoveContinuesKey(move, p->combo.key);
 }
 
-u8 CE_CheckIntent(const struct ContestEngine *ce, u8 who, u8 moveSlot, u8 intent)
+u8 CE_GetAction(const struct ContestEngine *ce, u8 who, u16 move)
 {
-    const struct CEParticipant *p = &ce->p[who];
-    u16 move = p->moves[moveSlot];
-    bool8 lastRound = (ce->round + 1 >= CE_ROUNDS);
-
-    switch (intent)
-    {
-    case CE_INTENT_PREPARAR:
-        if (CE_GetComboKey(move) == 0)
-            return CE_REASON_NOT_STARTER;
-        if (lastRound)
-            return CE_REASON_LAST_ROUND;
-        break;
-    case CE_INTENT_MANTER:
-        if (!p->combo.active)
-            return CE_REASON_NO_COMBO;
-        if (!MoveContinuesKey(move, p->combo.key))
-            return CE_REASON_NOT_CONTINUER;
-        if (p->combo.stage >= PROV_MAX_MAINTAIN)
-            return CE_REASON_MAX_STAGES;
-        if (lastRound)
-            return CE_REASON_LAST_ROUND;
-        break;
-    case CE_INTENT_FINALIZAR:
-        if (!p->combo.active)
-            return CE_REASON_NO_COMBO;
-        if (!MoveContinuesKey(move, p->combo.key))
-            return CE_REASON_NOT_CONTINUER;
-        break;
-    }
-    return CE_REASON_OK;
+    if (CE_MoveContinuesCombo(ce, who, move))
+        return CE_ACT_COMBO;
+    if (CE_GetComboKey(move))
+        return CE_ACT_START;
+    return CE_ACT_APPEAL;
 }
 
 static s32 ConditionPenalty(const struct CEParticipant *p, u8 cond)
@@ -278,12 +240,12 @@ static s32 ConditionPenalty(const struct CEParticipant *p, u8 cond)
 
 // Efficiency modifier of an action, 1% = 100: characteristics + training + Nature, capped -15%..+20%;
 // condition penalties come after, each on its own component (max -25% per component).
-static s32 Efficiency(const struct CEParticipant *p, u16 move, u8 intent, s32 *condPart)
+static s32 Efficiency(const struct CEParticipant *p, u16 move, u8 action, s32 *condPart)
 {
     u8 cat = GetMoveContestCategory(move);
-    u8 tend = sIntentTendency[intent];
+    u8 tend = sActionTendency[action];
     s32 mod = p->feat[cat] * 800 / 255;                        // primary characteristic; no secondary registered
-    mod += p->training[sIntentTraining[intent]] * 600 / 100;
+    mod += p->training[sActionTraining[action]] * 600 / 100;
     if (tend != CE_TEND_NONE)
     {
         if (CE_GetNatureFavored(p->nature) == tend)
@@ -296,24 +258,25 @@ static s32 Efficiency(const struct CEParticipant *p, u16 move, u8 intent, s32 *c
     *condPart = 0;
     *condPart -= ConditionPenalty(p, CE_COND_HESITACAO);       // execution / precision
     *condPart -= ConditionPenalty(p, CE_COND_DESGASTE);        // aesthetic quality
-    if (intent == CE_INTENT_ARRISCAR || intent == CE_INTENT_FINALIZAR)
-        *condPart -= ConditionPenalty(p, CE_COND_EXAUSTAO);    // risk and finishers only
-    if (intent == CE_INTENT_PREPARAR || intent == CE_INTENT_MANTER)
-        *condPart -= ConditionPenalty(p, CE_COND_TORPOR);      // preparation and maintenance
+    if (action == CE_ACT_COMBO)
+        *condPart -= ConditionPenalty(p, CE_COND_EXAUSTAO);    // combos only
+    if (action == CE_ACT_START)
+        *condPart -= ConditionPenalty(p, CE_COND_TORPOR);      // opening a sequence
     return mod;
 }
 
-s16 CE_PreviewEfficiency(const struct ContestEngine *ce, u8 who, u8 moveSlot, u8 intent)
-{
-    s32 condPart;
-    s32 mod = Efficiency(&ce->p[who], ce->p[who].moves[moveSlot], intent, &condPart);
-    return mod + condPart;
-}
-
-void CE_Init(struct ContestEngine *ce, u8 category, u32 seed)
+void CE_Init(struct ContestEngine *ce, u8 category, u8 rank, u32 seed)
 {
     u32 i, j;
     ce->category = category;
+    ce->rank = rank;
+    ce->features = 0;
+    if (rank >= CONTEST_RANK_SUPER)
+        ce->features |= CE_FEAT_NERVES | CE_FEAT_TEMPERAMENT;
+    if (rank >= CONTEST_RANK_HYPER)
+        ce->features |= CE_FEAT_CONDITIONS;
+    if (rank >= CONTEST_RANK_MASTER)
+        ce->features |= CE_FEAT_SPECIALTY;
     ce->round = 0;
     ce->audience = 0;
     ce->usedCount = 0;
@@ -371,60 +334,40 @@ void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
 {
     struct CEParticipant *p = &ce->p[who];
     s32 best = -10000;
-    u8 bestSlot = 0, bestIntent = CE_INTENT_APRESENTAR;
-    u32 slot, intent;
+    u8 bestSlot = 0;
+    u32 slot, k;
 
     for (slot = 0; slot < MAX_MON_MOVES; slot++)
     {
         u16 move = p->moves[slot];
-        s32 base;
+        s32 score;
         if (move == MOVE_NONE)
             continue;
-        base = CE_GetPABase(move) * 100;
-        base += sExcitement[ce->category][GetMoveContestCategory(move)] * 60;
+        score = CE_GetPABase(move) * 100;
+        score += sExcitement[ce->category][GetMoveContestCategory(move)] * 60;
         if (move == p->lastMove)
-            base -= 150;
-        for (intent = 0; intent < CE_INTENT_COUNT; intent++)
+            score -= 150;
+        switch (CE_GetAction(ce, who, move))
         {
-            s32 score = base;
-            if (CE_CheckIntent(ce, who, slot, intent) != CE_REASON_OK)
-                continue;
-            switch (intent)
-            {
-            case CE_INTENT_PREPARAR:
-            {
-                // worth it only if another move of the set continues this one
-                u32 k; bool8 follow = FALSE;
+        case CE_ACT_COMBO:
+            score += min(PROV_COMBO_CAP, PROV_COMBO_BONUS + p->combo.stage * 100);
+            break;
+        case CE_ACT_START:
+            // worth opening only if another move of the set continues this one
+            if (ce->round + 1 < CE_ROUNDS)
                 for (k = 0; k < MAX_MON_MOVES; k++)
-                    if (MoveContinuesKey(p->moves[k], CE_GetComboKey(move)))
-                        follow = TRUE;
-                score += follow ? 120 : -200;
-                break;
-            }
-            case CE_INTENT_MANTER:
-                score += (ce->round + 2 < CE_ROUNDS) ? 110 : -100;
-                break;
-            case CE_INTENT_FINALIZAR:
-                score += PROV_FINISH_BONUS + p->combo.stage * 100;
-                break;
-            case CE_INTENT_ARRISCAR:
-                // expected value is about +5%: only worth it with steady nerves
-                score = score * 105 / 100 - p->nerv * 4 - 20;
-                break;
-            }
-            if (p->combo.active && intent != CE_INTENT_MANTER && intent != CE_INTENT_FINALIZAR)
-                score -= 150;                       // do not throw away a prepared sequence
-            score += CE_Rand(ce, 90);
-            if (score > best)
-            {
-                best = score;
-                bestSlot = slot;
-                bestIntent = intent;
-            }
+                    if (k != slot && MoveContinuesKey(p->moves[k], CE_GetComboKey(move)))
+                        score += 80;
+            break;
+        }
+        score += CE_Rand(ce, 90);
+        if (score > best)
+        {
+            best = score;
+            bestSlot = slot;
         }
     }
     p->moveSlot = bestSlot;
-    p->intent = bestIntent;
 }
 
 // ---------------------------------------------------------------- round
@@ -435,7 +378,7 @@ void CE_StartRound(struct ContestEngine *ce)
     {
         struct CEParticipant *p = &ce->p[i];
         s32 init = gSpeciesInfo[p->species].baseSpeed / PROV_INIT_SPEED_DIV;
-        s32 bonus = sIntentInitiative[p->intent] + p->initNext;
+        s32 bonus = p->initNext;
         if (CE_GetNatureFavored(p->nature) == CE_TEND_RITMO)
             bonus += PROV_INIT_RITMO;
         else if (CE_GetNatureHindered(p->nature) == CE_TEND_RITMO)
@@ -446,9 +389,7 @@ void CE_StartRound(struct ContestEngine *ce)
             bonus -= 10;
         if (p->cond[CE_COND_TORPOR].level)
             bonus -= 5;
-        if (p->cond[CE_COND_EXAUSTAO].level && (p->intent == CE_INTENT_ARRISCAR || p->intent == CE_INTENT_FINALIZAR))
-            bonus -= 5;
-        if (p->cond[CE_COND_RIGIDEZ].level && (p->intent == CE_INTENT_MANTER || p->intent == CE_INTENT_FINALIZAR))
+        if (p->cond[CE_COND_RIGIDEZ].level && CE_MoveContinuesCombo(ce, i, p->moves[p->moveSlot]))
             bonus -= 5;
         p->initiative = init + bonus;
         p->initNext = 0;
@@ -488,9 +429,12 @@ static void Disturb(struct ContestEngine *ce, struct CEActionReport *r, u8 targe
         return;
     }
     r->hitMask |= 1 << target;
-    nerv = PROV_NERV_PER_POINT * points * (200 - t->estab) / 200;
-    t->nerv = min(100, t->nerv + nerv);
-    t->estab = (t->estab > PROV_ESTAB_PER_POINT * points) ? t->estab - PROV_ESTAB_PER_POINT * points : 0;
+    if (ce->features & CE_FEAT_NERVES)
+    {
+        nerv = PROV_NERV_PER_POINT * points * (200 - t->estab) / 200;
+        t->nerv = min(100, t->nerv + nerv);
+        t->estab = (t->estab > PROV_ESTAB_PER_POINT * points) ? t->estab - PROV_ESTAB_PER_POINT * points : 0;
+    }
     if (t->combo.active)
     {
         t->combo.integrity -= points;
@@ -507,7 +451,7 @@ static void TryCondition(struct ContestEngine *ce, struct CEActionReport *r, u8 
     const struct CEMoveCondition *mc = CE_GetMoveCondition(r->move);
     struct CEParticipant *t;
     s32 res, chance;
-    if (mc == NULL || target >= CE_PARTICIPANTS || ce->p[target].shielded)
+    if (mc == NULL || target >= CE_PARTICIPANTS || ce->p[target].shielded || !(ce->features & CE_FEAT_CONDITIONS))
         return;
     t = &ce->p[target];
     // R = 5 + ((0.7 P + 0.3 S) / 255 x 25), 5%..30%; final chance = base x (1 - R)
@@ -529,74 +473,96 @@ static void TryCondition(struct ContestEngine *ce, struct CEActionReport *r, u8 
     r->condLevel = mc->level;
 }
 
-static s8 JudgeReaction(struct ContestEngine *ce, u8 j, const struct CEActionReport *r, bool8 original)
+// Each judge reacts once to every action. The reason kept is the most specific one that agrees
+// with the reaction: temperament and specialty first, then the categories.
+static s8 JudgeReaction(struct ContestEngine *ce, u8 j, const struct CEActionReport *r, bool8 original, u8 *reason)
 {
     const struct CEJudge *jd = &ce->judges[j];
     u8 cat = GetMoveContestCategory(r->move);
-    bool8 failed = r->riskFail || r->slip;
-    s32 v = 0;
+    bool8 combo = (r->comboEvent == CE_COMBO_EVENT_FINISHED);
+    s8 val[8];
+    u8 why[8];
+    s32 n = 0, v = 0, k;
 
-    if (cat == jd->favCat)
-        v += 1;
-    if (cat == jd->badCat)
-        v -= 1;
+#define FACTOR(value, code) do { val[n] = (value); why[n] = (code); n++; } while (0)
     if (cat == ce->category)
-        v += 1;
-    switch (jd->temperament)
-    {
-    case CE_TEMP_CONSERVADOR:
-        if (r->intent == CE_INTENT_ARRISCAR)
-            v -= 1;
-        if (r->comboEvent == CE_COMBO_EVENT_MAINTAINED)
-            v += 1;
-        break;
-    case CE_TEMP_OUSADO:
-        if (r->riskSuccess)
-            v += 1;
-        if (r->intent == CE_INTENT_APRESENTAR)
-            v -= 1;
-        break;
-    case CE_TEMP_ARTISTICO:
-        if (original)
-            v += 1;
-        break;
-    case CE_TEMP_EXIGENTE:
-        if (failed)
-            v -= 1;
-        if (r->comboEvent == CE_COMBO_EVENT_FINISHED)
-            v += 1;
-        break;
-    }
-    switch (jd->specialty)
-    {
-    case CE_SPEC_TECNICA:
-        if (r->comboEvent == CE_COMBO_EVENT_MAINTAINED || r->comboEvent == CE_COMBO_EVENT_FINISHED)
-            v += 1;
-        break;
-    case CE_SPEC_ORIGINALIDADE:
-        if (original)
-            v += 1;
-        break;
-    case CE_SPEC_CONTINUIDADE:
-        if (r->comboEvent == CE_COMBO_EVENT_ABANDONED || r->comboEvent == CE_COMBO_EVENT_LOST_THREAD)
-            v -= 1;
-        break;
-    case CE_SPEC_RISCO:
-        if (r->riskSuccess)
-            v += 1;
-        if (r->riskFail)
-            v -= 1;
-        break;
-    }
+        FACTOR(+1, CE_JR_THEME);
     if (r->repeated)
-        v -= 1;                                     // tolerance to repetition
-    return max(-2, min(2, v));
+        FACTOR(-1, CE_JR_REPEATED);
+    if (cat == jd->favCat)
+        FACTOR(+1, CE_JR_FAV_CAT);
+    if (cat == jd->badCat)
+        FACTOR(-1, CE_JR_BAD_CAT);
+    if (ce->features & CE_FEAT_TEMPERAMENT)
+    {
+        switch (jd->temperament)
+        {
+        case CE_TEMP_CONSERVADOR:
+            if (combo)
+                FACTOR(+1, CE_JR_COMBO);
+            if (r->hitMask)
+                FACTOR(-1, CE_JR_RUDE);
+            break;
+        case CE_TEMP_OUSADO:
+            if (r->paBase >= PROV_STRONG_PA)
+                FACTOR(+1, CE_JR_STRONG);
+            else if (r->paBase <= 1)
+                FACTOR(-1, CE_JR_WEAK);
+            break;
+        case CE_TEMP_ARTISTICO:
+            if (original)
+                FACTOR(+1, CE_JR_ORIGINAL);
+            break;
+        case CE_TEMP_EXIGENTE:
+            if (r->slip)
+                FACTOR(-1, CE_JR_SLIP);
+            if (combo)
+                FACTOR(+1, CE_JR_COMBO);
+            break;
+        }
+    }
+    if (ce->features & CE_FEAT_SPECIALTY)
+    {
+        switch (jd->specialty)
+        {
+        case CE_SPEC_TECNICA:
+            if (combo)
+                FACTOR(+1, CE_JR_COMBO);
+            break;
+        case CE_SPEC_ORIGINALIDADE:
+            if (original)
+                FACTOR(+1, CE_JR_ORIGINAL);
+            break;
+        case CE_SPEC_CONTINUIDADE:
+            if (r->comboEvent == CE_COMBO_EVENT_ABANDONED || r->comboEvent == CE_COMBO_EVENT_LOST_THREAD)
+                FACTOR(-1, CE_JR_BROKE);
+            break;
+        case CE_SPEC_RISCO:     // stage presence: likes moves that shake the rivals
+            if (r->hitMask)
+                FACTOR(+1, CE_JR_IMPACT);
+            break;
+        }
+    }
+#undef FACTOR
+    for (k = 0; k < n; k++)
+        v += val[k];
+    v = max(-2, min(2, v));
+    *reason = CE_JR_NONE;
+    for (k = n - 1; k >= 0 && v != 0; k--)
+    {
+        if ((val[k] > 0) == (v > 0))
+        {
+            *reason = why[k];
+            break;
+        }
+    }
+    return v;
 }
 
 bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
 {
     struct CEParticipant *p;
-    u8 who, intent, cat, points, effType, k;
+    u8 who, action, cat, points, effType, k;
     u16 move;
     s32 mod, condPart, pa;
     bool8 original = TRUE;
@@ -610,22 +576,16 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     r->condTarget = 0xFF;
     move = p->moves[p->moveSlot];
     r->move = move;
-    intent = p->intent;
     cat = GetMoveContestCategory(move);
 
-    // 1. entry: the sequence may have broken before this action (no second choice is given)
-    if ((intent == CE_INTENT_MANTER || intent == CE_INTENT_FINALIZAR) && !CE_MoveContinuesCombo(ce, who, move))
+    // 1. the move decides the action: continuing the sequence scores a combo, a starter opens one
+    action = CE_GetAction(ce, who, move);
+    if (p->combo.active && action != CE_ACT_COMBO)
     {
-        intent = CE_INTENT_APRESENTAR;
-        r->intentDropped = TRUE;
-    }
-    // an active sequence not continued now is abandoned (no PA already earned is removed)
-    if (p->combo.active && intent != CE_INTENT_MANTER && intent != CE_INTENT_FINALIZAR)
-    {
-        p->combo.active = FALSE;
+        p->combo.active = FALSE;        // no PA already earned is removed
         r->comboEvent = CE_COMBO_EVENT_ABANDONED;
     }
-    r->intent = intent;
+    r->action = action;
     r->repeated = (move == p->lastMove);
     for (k = 0; k < ce->usedCount; k++)
         if (ce->usedMoves[k] == move)
@@ -635,33 +595,18 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
 
     // 2. execution and appeal
     r->paBase = CE_GetPABase(move);
-    mod = Efficiency(p, move, intent, &condPart);
-    if (CE_Roll(ce, p->nerv * 100 / PROV_SLIP_DIV))
+    mod = Efficiency(p, move, action, &condPart);
+    if ((ce->features & CE_FEAT_NERVES) && CE_Roll(ce, p->nerv * 100 / PROV_SLIP_DIV))
     {
         r->slip = TRUE;
         condPart -= PROV_SLIP_PENALTY;
     }
     r->efficiency = mod + condPart;
     pa = r->paBase * 100 * (10000 + mod + condPart) / 10000;
+    r->paMove = pa;
 
-    if (intent == CE_INTENT_ARRISCAR)
-    {
-        if (CE_Roll(ce, (PROV_RISK_SUCCESS - p->nerv / 5) * 100))
-        {
-            r->riskSuccess = TRUE;
-            pa = pa * PROV_RISK_WIN_MULT / 100;
-        }
-        else
-        {
-            r->riskFail = TRUE;
-            pa = pa * PROV_RISK_FAIL_MULT / 100;
-            p->nerv = min(100, p->nerv + PROV_RISK_FAIL_NERV);
-            p->foco = (p->foco > PROV_RISK_FAIL_FOCO) ? p->foco - PROV_RISK_FAIL_FOCO : 0;
-        }
-    }
-
-    // 3. combo: preparation, maintenance, finishing
-    if (intent == CE_INTENT_MANTER || intent == CE_INTENT_FINALIZAR)
+    // 3. combo: a continuation scores it, and a move that is also a starter keeps the chain going
+    if (action == CE_ACT_COMBO)
     {
         s32 cont = 10000 - ConditionPenalty(p, CE_COND_DESORIENTACAO);
         if (p->foco < PROV_LOW_FOCUS)
@@ -673,24 +618,23 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         }
         else
         {
-            s32 bonus;
-            if (intent == CE_INTENT_MANTER)
+            s32 bonus = min(PROV_COMBO_CAP, PROV_COMBO_BONUS + p->combo.stage * 100);
+            bonus = bonus * (10000 - ConditionPenalty(p, CE_COND_RIGIDEZ)) / 10000;
+            r->comboBonus = bonus;
+            r->comboEvent = CE_COMBO_EVENT_FINISHED;
+            if (CE_GetComboKey(move))
             {
-                bonus = PROV_MAINTAIN_BONUS;
+                p->combo.key = CE_GetComboKey(move);
                 p->combo.stage++;
-                r->comboEvent = CE_COMBO_EVENT_MAINTAINED;
+                p->combo.integrity = 2;
             }
             else
             {
-                bonus = min(PROV_FINISH_CAP, PROV_FINISH_BONUS + p->combo.stage * 100);
                 p->combo.active = FALSE;
-                r->comboEvent = CE_COMBO_EVENT_FINISHED;
             }
-            bonus = bonus * (10000 - ConditionPenalty(p, CE_COND_RIGIDEZ)) / 10000;
-            r->comboBonus = bonus;
         }
     }
-    else if (intent == CE_INTENT_PREPARAR)
+    else if (action == CE_ACT_START)
     {
         p->combo.active = TRUE;
         p->combo.key = CE_GetComboKey(move);
@@ -773,7 +717,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     // 7. judges react once each
     for (k = 0; k < CE_JUDGES; k++)
     {
-        r->judgeReaction[k] = JudgeReaction(ce, k, r, original);
+        r->judgeReaction[k] = JudgeReaction(ce, k, r, original, &r->judgeReason[k]);
         p->judgeSum[k] += r->judgeReaction[k];
     }
 

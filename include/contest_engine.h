@@ -11,25 +11,42 @@
 #define CE_JUDGES       3
 #define CE_PLAYER       0
 
-enum CEIntent
+// What an action does, decided by the move itself (there is no intent to choose):
+// a move that continues the active sequence scores a combo, a move that can start one opens it.
+enum CEAction
 {
-    CE_INTENT_APRESENTAR,   // plain appeal, no strategic intent
-    CE_INTENT_PREPARAR,
-    CE_INTENT_MANTER,
-    CE_INTENT_ARRISCAR,
-    CE_INTENT_FINALIZAR,
-    CE_INTENT_COUNT
+    CE_ACT_APPEAL,
+    CE_ACT_START,
+    CE_ACT_COMBO,
+    CE_ACT_COUNT
 };
 
-// Why an intent cannot be used with a move (shown to the player instead of failing silently)
-enum CEIntentReason
+// Layers unlocked by the Contest rank, so the first Contests stay simple
+enum
 {
-    CE_REASON_OK,
-    CE_REASON_NOT_STARTER,      // Preparar: the move does not start a sequence
-    CE_REASON_NO_COMBO,         // Manter/Finalizar: no prepared sequence
-    CE_REASON_NOT_CONTINUER,    // Manter/Finalizar: the move does not continue the sequence
-    CE_REASON_MAX_STAGES,       // Manter: the sequence cannot be extended further
-    CE_REASON_LAST_ROUND,       // Preparar/Manter: no action left to finish the sequence
+    CE_FEAT_NERVES      = 1 << 0,   // Super: interference makes rivals nervous (slips)
+    CE_FEAT_TEMPERAMENT = 1 << 1,   // Super: each judge has a temperament
+    CE_FEAT_CONDITIONS  = 1 << 2,   // Hyper: moves cause negative conditions
+    CE_FEAT_SPECIALTY   = 1 << 3,   // Master: each judge has a specialty
+};
+
+// Why a judge reacted, so the screen can say what they thought
+enum
+{
+    CE_JR_NONE,
+    CE_JR_FAV_CAT,
+    CE_JR_THEME,
+    CE_JR_COMBO,
+    CE_JR_ORIGINAL,
+    CE_JR_STRONG,
+    CE_JR_IMPACT,
+    CE_JR_BAD_CAT,
+    CE_JR_REPEATED,
+    CE_JR_RUDE,
+    CE_JR_WEAK,
+    CE_JR_SLIP,
+    CE_JR_BROKE,
+    CE_JR_COUNT
 };
 
 enum CECondition
@@ -117,7 +134,6 @@ struct CEParticipant
 
     // choices of the current round (sealed until everybody has chosen)
     u8 moveSlot;
-    u8 intent;
     s16 initiative;
     bool8 acted;
 };
@@ -135,18 +151,15 @@ struct CEActionReport
 {
     u8 actor;
     u16 move;
-    u8 intent;              // intent actually executed
-    bool8 intentDropped;    // Manter/Finalizar became a plain appeal (combo lost before acting)
+    u8 action;              // CE_ACT_*
     u8 paBase;
     s16 efficiency;         // total efficiency modifier, 1% = 100
-    bool8 riskSuccess;
-    bool8 riskFail;
+    s32 paMove;             // PA of the move itself after efficiency, 1 PA = 100
     bool8 slip;             // nervousness made the execution slip
     s32 paGained;           // 1 PA = 100
     s32 comboBonus;
     s32 audienceBonus;
     u8 comboEvent;          // CE_COMBO_EVENT_*
-    u8 comboKeyName;        // unused for now
     u8 interfPoints;
     u8 hitMask;             // participants disturbed
     u8 blockedMask;         // participants that were protected
@@ -162,6 +175,7 @@ struct CEActionReport
     s8 audienceDelta;
     bool8 audienceFull;
     s8 judgeReaction[CE_JUDGES];
+    u8 judgeReason[CE_JUDGES];  // CE_JR_*
     bool8 repeated;
 };
 
@@ -169,7 +183,6 @@ enum
 {
     CE_COMBO_EVENT_NONE,
     CE_COMBO_EVENT_PREPARED,
-    CE_COMBO_EVENT_MAINTAINED,
     CE_COMBO_EVENT_FINISHED,
     CE_COMBO_EVENT_ABANDONED,
     CE_COMBO_EVENT_LOST_THREAD,     // Desorientacao made the continuation fail
@@ -178,6 +191,8 @@ enum
 struct ContestEngine
 {
     u8 category;
+    u8 rank;                        // CONTEST_RANK_*
+    u8 features;                    // CE_FEAT_*
     u8 round;                       // 0-based
     u8 audience;                    // 0..5 (Emerald's excitement meter, preserved)
     u8 order[CE_PARTICIPANTS];      // execution order of the current round
@@ -197,15 +212,12 @@ struct ContestEngine
 
 extern struct ContestEngine *gContestEngine;
 
-void CE_Init(struct ContestEngine *ce, u8 category, u32 seed);
+void CE_Init(struct ContestEngine *ce, u8 category, u8 rank, u32 seed);
 u8 CE_GetPABase(u16 move);
 u8 CE_GetInterference(u16 move);
 u8 CE_GetMoveCategory(u16 move);
 const struct CEMoveCondition *CE_GetMoveCondition(u16 move);
-u8 CE_CheckIntent(const struct ContestEngine *ce, u8 who, u8 moveSlot, u8 intent);
-u8 CE_GetIntentTendency(u8 intent);
-u8 CE_GetIntentTraining(u8 intent);
-s16 CE_PreviewEfficiency(const struct ContestEngine *ce, u8 who, u8 moveSlot, u8 intent);
+u8 CE_GetAction(const struct ContestEngine *ce, u8 who, u16 move);
 u8 CE_GetComboKey(u16 move);
 bool8 CE_MoveContinuesCombo(const struct ContestEngine *ce, u8 who, u16 move);
 void CE_ChooseForAI(struct ContestEngine *ce, u8 who);
