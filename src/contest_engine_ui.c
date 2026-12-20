@@ -36,6 +36,7 @@
 #include "window.h"
 #include "data.h"
 #include "util.h"
+#include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/battle_anim.h"
 #include "constants/rgb.h"
@@ -269,6 +270,7 @@ enum
 {
     ST_FADE_IN,
     ST_INTRO,
+    ST_START_ABILITIES,
     ST_ROUND_INTRO,
     ST_CHOOSE_MOVE,
     ST_SEALED,
@@ -337,6 +339,7 @@ static void LoadPlayerParticipant(struct CEParticipant *p, struct Pokemon *mon)
     p->feat[CONTEST_CATEGORY_SMART] = GetMonData(mon, MON_DATA_SMART);
     p->feat[CONTEST_CATEGORY_TOUGH] = GetMonData(mon, MON_DATA_TOUGH);
     p->nature = GetNature(mon);
+    p->ability = GetMonAbility(mon);
     // the four trainings are not stored in the save yet: everybody starts at 0
     memset(p->training, 0, sizeof(p->training));
 }
@@ -357,6 +360,10 @@ static void LoadOpponentParticipant(struct CEParticipant *p, const struct Contes
     p->feat[CONTEST_CATEGORY_SMART] = o->smart;
     p->feat[CONTEST_CATEGORY_TOUGH] = o->tough;
     p->nature = nature;
+    // the rivals' data has no ability: the species' one chosen by the personality, as in the wild
+    p->ability = GetAbilityBySpecies(o->species, o->personality & 1);
+    if (p->ability == ABILITY_NONE)
+        p->ability = GetAbilityBySpecies(o->species, 0);
     memset(p->training, 0, sizeof(p->training));
 }
 
@@ -1010,6 +1017,8 @@ static void DrawMoveMenu(void)
             Print(WIN_MLIST, FONT_NARROW, COMPOUND_STRING("▶"), 0, y, sColorWhite);
         if (p->moves[i] == MOVE_NONE)
             Print(WIN_MLIST, FONT_NARROW, COMPOUND_STRING("-"), 8, y, sColorDisabled);
+        else if (!CE_IsMoveSelectable(gContestEngine, CE_PLAYER, i))
+            Print(WIN_MLIST, FONT_NARROW, GetMoveName(p->moves[i]), 8, y, sColorDisabled);
         else
             Print(WIN_MLIST, FONT_NARROW, GetMoveName(p->moves[i]), 8, y,
                   CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, p->moves[i]) ? sColorMint : sColorWhite);
@@ -1024,7 +1033,9 @@ static void DrawMoveMenu(void)
         u8 cat = CE_GetMoveCategory(move);
         Print(WIN_MINFO, FONT_NORMAL, sCategoryNames[cat], 2, 0, cat == gContestEngine->category ? sColorYellow : sColorWhite);
 
-        if (move == p->lastMove)
+        if (!CE_IsMoveSelectable(gContestEngine, CE_PLAYER, sScreen->moveCursor))
+            Print(WIN_MDESC, FONT_NORMAL, p->abLocked == 2 ? COMPOUND_STRING("Preso a outro golpe!") : COMPOUND_STRING("Bloqueado nesta rodada!"), 2, 0, sColorPink);
+        else if (move == p->lastMove && p->abLocked != 2)
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Repetido: metade dos PA!"), 2, 0, sColorPink);
         else if (CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, move))
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("COMBO! Continua a sequência."), 2, 0, sColorMint);
@@ -1165,6 +1176,75 @@ static u8 *AppendSentence(u8 *s, u8 *start, const u8 *str)
     return StringCopy(s, str);
 }
 
+// ---------------------------------------------------------------- ability messages
+static u8 *AppendAbility(u8 *s, u16 ability, u8 who)
+{
+    s = StringCopy(s, CE_GetAbilityName(ability));
+    s = StringCopy(s, COMPOUND_STRING(" de "));
+    return AppendName(s, who);
+}
+
+// one page per ability: "<Ability> de <nome>!" and, when needed, a short second line
+static u8 *BuildAbilityEvent(u8 *s, const struct CEAbEvent *e)
+{
+    switch (e->kind)
+    {
+    case CE_ABEV_DODGE:
+        s = AppendName(s, e->who);
+        s = StringCopy(s, COMPOUND_STRING(" se esquivou com "));
+        s = StringCopy(s, CE_GetAbilityName(e->ability));
+        return StringCopy(s, COMPOUND_STRING("!"));
+    case CE_ABEV_COPY:
+        s = AppendName(s, e->who);
+        s = StringCopy(s, COMPOUND_STRING(" copiou "));
+        s = StringCopy(s, CE_GetAbilityName(e->arg));
+        return StringCopy(s, COMPOUND_STRING("!"));
+    case CE_ABEV_IMITATE:
+        s = AppendName(s, e->who);
+        s = StringCopy(s, COMPOUND_STRING(" imitou "));
+        s = AppendName(s, e->arg);
+        return StringCopy(s, COMPOUND_STRING("!"));
+    case CE_ABEV_SLOW:
+        s = AppendName(s, e->who);
+        return StringCopy(s, COMPOUND_STRING(" vai começar devagar..."));
+    case CE_ABEV_REPEAT:
+        s = AppendName(s, e->who);
+        return StringCopy(s, COMPOUND_STRING(" dançou junto!"));
+    }
+    s = AppendAbility(s, e->ability, e->who);
+    s = StringCopy(s, COMPOUND_STRING("!"));
+    switch (e->kind)
+    {
+    case CE_ABEV_BLOCK:    return StringCopy(s, COMPOUND_STRING("\nNada o atingiu!"));
+    case CE_ABEV_REFLECT:  return StringCopy(s, COMPOUND_STRING("\nDevolveu o golpe!"));
+    case CE_ABEV_IMMUNE:   return StringCopy(s, COMPOUND_STRING("\nCondição evitada!"));
+    case CE_ABEV_NERVOUS:  return StringCopy(s, COMPOUND_STRING("\nOs rivais tremeram!"));
+    case CE_ABEV_CURE:     return StringCopy(s, COMPOUND_STRING("\nCondição curada!"));
+    case CE_ABEV_REDIRECT: return StringCopy(s, COMPOUND_STRING("\nAtraiu o golpe!"));
+    case CE_ABEV_STEADY:   return StringCopy(s, COMPOUND_STRING("\nEvitou o erro!"));
+    case CE_ABEV_FOREWARN:
+        s = StringCopy(s, COMPOUND_STRING("\nPreviu "));
+        s = StringCopy(s, GetMoveName(e->arg));
+        return StringCopy(s, COMPOUND_STRING("!"));
+    }
+    return s;
+}
+
+static void AddAbilityMessages(const struct CEAbEvent *events, u8 count)
+{
+    u32 i;
+    for (i = 0; i < count; i++)
+    {
+        BuildAbilityEvent(sScreen->buffer, &events[i]);
+        AddMessage(sScreen->buffer);
+        // the stage change it caused, on the next page
+        if (events[i].kind == CE_ABEV_WEATHER)
+            AddMessage(sWeatherStart[events[i].arg]);
+        else if (events[i].kind == CE_ABEV_TERRAIN)
+            AddMessage(sTerrainStart[events[i].arg]);
+    }
+}
+
 // what the stage did: the performer walking over the rivals' hazards (before the move)
 static void BuildHazardMessage(const struct CEActionReport *r)
 {
@@ -1281,6 +1361,7 @@ static void BuildActionMessages(const struct CEActionReport *r)
     StringCopy(s, COMPOUND_STRING("!"));
     AddMessage(b);
     BuildStageMessage(r);
+    AddAbilityMessages(r->abEvents, r->abEventCount);
 
     // the points are shown by the card; the text only says what the panel or the audience thought
     s = b;
@@ -1516,9 +1597,24 @@ static void Task_ContestEngine(u8 taskId)
                 ShowMessage(sRankNews[ce->rank]);
                 break;
             }
+            // the abilities that act as soon as the Contest starts
+            sScreen->msgCount = 0;
             sScreen->msgIndex = 0;
-            sScreen->state = ST_ROUND_INTRO;
+            AddAbilityMessages(ce->startEvents, ce->startEventCount);
+            sScreen->state = ST_START_ABILITIES;
         }
+        break;
+    case ST_START_ABILITIES:
+        if (sScreen->msgIndex > 0 && !MessageDone())
+            break;
+        if (sScreen->msgIndex < sScreen->msgCount)
+        {
+            ShowMessage(sScreen->messages[sScreen->msgIndex++]);
+            break;
+        }
+        sScreen->msgIndex = 0;
+        sScreen->msgCount = 0;
+        sScreen->state = ST_ROUND_INTRO;
         break;
     case ST_ROUND_INTRO:
         sScreen->flashWho = 0xFF;
@@ -1558,6 +1654,10 @@ static void Task_ContestEngine(u8 taskId)
                 sScreen->moveCursor = c;
                 DrawMoveMenu();
             }
+        }
+        else if (JOY_NEW(A_BUTTON) && !CE_IsMoveSelectable(ce, CE_PLAYER, sScreen->moveCursor))
+        {
+            PlaySE(SE_FAILURE);
         }
         else if (JOY_NEW(A_BUTTON))
         {
@@ -1830,6 +1930,7 @@ void StartContestEngine(void)
     sScreen->flashWho = 0xFF;
     sScreen->hall = TRUE;
     SetupHallContest();
+    CE_BeginContest(gContestEngine);
     gMain.savedCallback = CB2_ReturnToField;
     BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
     CreateTask(Task_StartContestEngine, 10);

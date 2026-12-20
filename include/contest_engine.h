@@ -117,7 +117,7 @@ struct CECombo
 enum { CE_WEATHER_NONE, CE_WEATHER_RAIN, CE_WEATHER_SUN, CE_WEATHER_SAND, CE_WEATHER_HAIL, CE_WEATHER_COUNT };
 // terrains use the battle values (B_TERRAIN_*), so the animations can read them
 enum { CE_HAZARD_ROCKS, CE_HAZARD_SPIKES, CE_HAZARD_TOXIC, CE_HAZARD_WEB, CE_HAZARD_COUNT };
-#define CE_STAGE_ACTIONS 8      // a weather or terrain lasts the next 8 actions (two rounds)
+#define CE_STAGE_ACTIONS 12     // a weather or terrain lasts 3 rounds (guide: campos duram 3 rodadas)
 
 struct CEHazard
 {
@@ -132,6 +132,8 @@ struct CEStage
     u8 weatherLeft;
     u8 terrain;
     u8 terrainLeft;
+    bool8 surge;                // the terrain came from a Surge ability (its extra effect is on)
+    u8 surgeUsed;               // participants that already used their first move of the terrain's type
     struct CEHazard hazard[CE_HAZARD_COUNT];
 };
 
@@ -159,6 +161,24 @@ struct CEParticipant
     u16 lastMove;
     s16 judgeSum[CE_JUDGES];
     u8 actions;
+
+    // Ability (its Contest effect only; the battle effect is untouched)
+    u16 ability;
+    u16 abCopied;                       // Trace / Power of Alchemy: ability borrowed for a while
+    u8 abCopyRounds;
+    u8 abSuppressed;                    // rounds left without ability (Mummy)
+    bool8 abUsedContest;                // the once-per-Contest effect is spent
+    u8 abUsedRound;                     // once-per-round effects spent this round (bit per family)
+    s8 abNextPA;                        // PA (x1) owed to the next action (Anger Point, Defiant...)
+    s8 abInitNext;                      // initiative (ability effects) for the next round
+    u8 abCounter;                       // Speed Boost stacks, Flash Fire charges, boosts used...
+    u8 abTimer;                         // Disguise / Ice Face / Perish Body countdown
+    u8 abAffinity;                      // type the ability makes the Pokemon count as (0xFF = own types)
+    u8 abDisabledMove;                  // Cursed Body: slot that cannot be used next round (0xFF = none)
+    bool8 abLocked;                     // Gorilla Tactics: the next round repeats the move
+    u8 abImposterFeat[CONTEST_CATEGORIES_COUNT];    // Imposter: own profile, restored later
+    u8 roundHitBy;                      // participants that interfered with this one this round
+    bool8 boosted;                      // acted with a priority bonus this round
 
     // choices of the current round (sealed until everybody has chosen)
     u8 moveSlot;
@@ -220,6 +240,12 @@ struct CEActionReport
     bool8 terrainEnded;
     bool8 hazardsCleared;
     bool8 mistyBlocked;     // Misty Terrain stopped a condition
+    bool8 comboIntact;      // the combo it continued had not been touched by interference
+    bool8 slipAvoided;
+    // abilities that showed up in this action, in order
+    s32 abilityPA;
+    u8 abEventCount;
+    struct CEAbEvent { u8 who; u8 kind; u16 ability; u16 arg; } abEvents[6];
 };
 
 enum
@@ -244,6 +270,10 @@ struct ContestEngine
     u16 usedMoves[CE_ROUNDS * CE_PARTICIPANTS]; // moves already shown in this Contest (originality)
     u8 usedCount;
     struct CEStage stage;
+    u8 lastCategoryMask;            // categories shown in the current round (Power Spot)
+    bool8 comboThisRound;           // a rival finished a combo this round (Stakeout)
+    u8 startEventCount;             // abilities that acted at the start of the Contest, for the screen
+    struct CEAbEvent startEvents[CE_PARTICIPANTS * 2];
     rng_value_t rng;
     struct CEParticipant p[CE_PARTICIPANTS];
     struct CEJudge judges[CE_JUDGES];
@@ -271,6 +301,37 @@ void CE_EndRound(struct ContestEngine *ce);
 void CE_Finish(struct ContestEngine *ce);
 u8 CE_GetNatureFavored(u8 nature);
 u8 CE_GetNatureHindered(u8 nature);
+
+// ability event kinds (what the screen says)
+enum
+{
+    CE_ABEV_PLAIN,      // "<Ability> de <nome>!"
+    CE_ABEV_BLOCK,      // the interference was blocked
+    CE_ABEV_DODGE,      // the interference missed
+    CE_ABEV_REFLECT,    // the interference came back
+    CE_ABEV_IMMUNE,     // a condition did not stick
+    CE_ABEV_WEATHER,    // arg = CE_WEATHER_*
+    CE_ABEV_TERRAIN,    // arg = B_TERRAIN_*
+    CE_ABEV_NERVOUS,    // Intimidate
+    CE_ABEV_COPY,       // arg = copied ability
+    CE_ABEV_IMITATE,    // arg = participant imitated
+    CE_ABEV_FOREWARN,   // arg = move revealed
+    CE_ABEV_SLOW,       // Slow Start
+    CE_ABEV_CURE,       // a condition was healed
+    CE_ABEV_REDIRECT,   // drew the interference to itself
+    CE_ABEV_STEADY,     // a slip was avoided
+    CE_ABEV_REPEAT,     // Dancer
+};
+
+u16 CE_Rand(struct ContestEngine *ce, u16 n);
+bool8 CE_Roll(struct ContestEngine *ce, s32 percentTimes100);
+bool8 CE_IsOfType(u16 species, u8 type);
+void CE_BeginContest(struct ContestEngine *ce);
+u16 CE_GetAbility(const struct ContestEngine *ce, u8 who);
+void CE_SetWeather(struct ContestEngine *ce, u8 weather, u8 actions);
+void CE_SetTerrain(struct ContestEngine *ce, u8 terrain, u8 actions);
+bool8 CE_IsMoveSelectable(const struct ContestEngine *ce, u8 who, u8 slot);
+const u8 *CE_GetAbilityName(u16 ability);
 
 u8 CE_GetMoveWeather(u16 move);
 u8 CE_GetMoveTerrain(u16 move);
