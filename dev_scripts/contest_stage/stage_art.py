@@ -52,7 +52,7 @@ JUDGE_NPCS = [('lass', 2), ('old_man', 2), ('reporter_m', 2)]   # Lis, Otavio, T
 JUDGE_GROUP = 2
 FORCE_KEEP = {2: [1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14, 15]}
 CROWD_ROWS = (10, 26)      # the part of the back frame a seated person shows (head and shoulders)
-JUDGE_ROWS = (10, 32)
+JUDGE_ROWS = (10, 27)       # head and torso: seated, the legs are under the chair
 NPC_COLOURS = 12           # per group, with 3 tier colours: one 15-colour BG palette
 
 def _frame(name, frame, rows):
@@ -240,10 +240,17 @@ def paint(category=0):
     # judges and their chairs
     for j, (name, g) in enumerate(JUDGE_NPCS):
         spr = groups[g]['judges'][name]; jx = X0 + 8 + j * 32
-        im.paste(spr, (jx, 103), spr)
-        d.rectangle([jx + 1, 125, jx + 14, 131], fill=MG, outline=BLK)            # chair back
-        d.line([jx + 2, 126, jx + 13, 126], fill=LG); d.line([jx + 2, 130, jx + 13, 130], fill=DG)
-        d.line([jx + 3, 132, jx + 3, 134], fill=BLK); d.line([jx + 12, 132, jx + 12, 134], fill=BLK)
+        im.paste(spr, (jx, 101), spr)
+        # chair: the backrest covers the judge's waist, the seat shows at its sides, legs to the floor
+        d.rectangle([jx - 1, 125, jx + 16, 128], fill=DG, outline=BLK)            # seat
+        d.line([jx, 125, jx + 15, 125], fill=MG)
+        d.rectangle([jx + 1, 119, jx + 14, 129], fill=MG, outline=BLK)            # backrest
+        d.line([jx + 2, 120, jx + 13, 120], fill=LG); d.line([jx + 2, 121, jx + 2, 128], fill=LG)
+        d.line([jx + 2, 128, jx + 13, 128], fill=DG); d.line([jx + 13, 121, jx + 13, 127], fill=DG)
+        d.rectangle([jx + 4, 122, jx + 11, 126], fill=PKD); d.line([jx + 4, 122, jx + 11, 122], fill=PK)
+        for lx in (jx, jx + 15):
+            d.line([lx, 129, lx, 133], fill=BLK)
+        d.line([jx + 3, 130, jx + 3, 133], fill=BLK); d.line([jx + 12, 130, jx + 12, 133], fill=BLK)
     return im
 
 if __name__ == '__main__':
