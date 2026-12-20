@@ -1049,6 +1049,16 @@ static void DrawMoveMenu(void)
         const struct CEMoveCondition *mc = CE_GetMoveCondition(move);
         u8 cat = CE_GetMoveCategory(move);
         Print(WIN_MINFO, FONT_NORMAL, sCategoryNames[cat], 2, 0, cat == gContestEngine->category ? sColorYellow : sColorWhite);
+        // what the Pokemon's Nature thinks of this move
+        {
+            u8 sides = CE_GetNatureSides(gContestEngine, CE_PLAYER, move);
+            if (sides == 1)
+                PrintRight(WIN_MINFO, FONT_NORMAL, COMPOUND_STRING("Natureza +"), 142, 0, sColorMint);
+            else if (sides == 2)
+                PrintRight(WIN_MINFO, FONT_NORMAL, COMPOUND_STRING("Natureza -"), 142, 0, sColorPink);
+            else if (sides == 3)
+                PrintRight(WIN_MINFO, FONT_NORMAL, COMPOUND_STRING("Natureza +/-"), 142, 0, sColorWhite);
+        }
 
         if (!CE_IsMoveSelectable(gContestEngine, CE_PLAYER, sScreen->moveCursor))
             Print(WIN_MDESC, FONT_NORMAL, p->abLocked == 2 ? COMPOUND_STRING("Preso a outro golpe!") : COMPOUND_STRING("Bloqueado nesta rodada!"), 2, 0, sColorPink);

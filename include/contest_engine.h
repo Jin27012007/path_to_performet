@@ -303,6 +303,8 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *report);
 void CE_EndRound(struct ContestEngine *ce);
 void CE_Finish(struct ContestEngine *ce);
 u8 CE_GetConfidence(const struct ContestEngine *ce, u8 who);
+u8 CE_GetNatureSides(const struct ContestEngine *ce, u8 who, u16 move);
+s32 CE_GetNatureModifier(const struct ContestEngine *ce, u8 who, u16 move);
 u8 CE_GetNatureFavored(u8 nature);
 u8 CE_GetNatureHindered(u8 nature);
 

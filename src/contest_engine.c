@@ -62,13 +62,7 @@ EWRAM_DATA struct ContestEngine *gContestEngine = NULL;
 #define EFF_MAX     (+2000)
 #define COND_CAP    2500
 
-// Tendency tested by each kind of action (one NatureTag per action) and the training it uses
-static const u8 sActionTendency[CE_ACT_COUNT] =
-{
-    [CE_ACT_APPEAL] = CE_TEND_NONE,
-    [CE_ACT_START]  = CE_TEND_EXPRESSIVIDADE,
-    [CE_ACT_COMBO]  = CE_TEND_CONCENTRACAO,
-};
+// Training used by each kind of action (the Nature tendencies tested are in TestedTendencies)
 static const u8 sActionTraining[CE_ACT_COUNT] =
 {
     [CE_ACT_APPEAL] = CE_TRAIN_EXPRESSIVIDADE,
@@ -166,6 +160,79 @@ u8 CE_GetConfidence(const struct ContestEngine *ce, u8 who)
 
 u8 CE_GetNatureFavored(u8 nature)  { return sNatureTendencies[nature % NUM_NATURES][0]; }
 u8 CE_GetNatureHindered(u8 nature) { return sNatureTendencies[nature % NUM_NATURES][1]; }
+
+// The tendencies an action really tests (guide, Natures sec. 2 and 5), as a mask of 1 << CE_TEND_*:
+//   Coragem        risky moves (PA-base 4+) and moves of impact (they interfere)
+//   Estabilidade   keeping a chain going and protecting moves
+//   Expressividade opening a sequence and moves made for the audience
+//   Concentracao   finishing a combo (precision)
+//   Ritmo          quick moves (priority, turn order)
+static u8 TestedTendencies(const struct ContestEngine *ce, u8 who, u16 move)
+{
+    u8 mask = 0, action = CE_GetAction(ce, who, move);
+    u8 effType = gContestEffects[GetMoveContestEffect(move)].effectType;
+    u16 effect = GetMoveContestEffect(move);
+    if (action == CE_ACT_START)
+        mask |= 1 << CE_TEND_EXPRESSIVIDADE;
+    if (action == CE_ACT_COMBO)
+    {
+        mask |= 1 << CE_TEND_CONCENTRACAO;
+        if (CE_GetComboKey(move))
+            mask |= 1 << CE_TEND_ESTABILIDADE;
+    }
+    if (CE_GetPABase(move) >= 4 || CE_GetInterference(move))
+        mask |= 1 << CE_TEND_CORAGEM;
+    if (effType == CONTEST_EFFECT_TYPE_AVOID_STARTLE)
+        mask |= 1 << CE_TEND_ESTABILIDADE;
+    if (effType == CONTEST_EFFECT_TYPE_TURN_ORDER || GetMovePriority(move) > 0)
+        mask |= 1 << CE_TEND_RITMO;
+    if (effect == CONTEST_EFFECT_BETTER_WHEN_AUDIENCE_EXCITED || effect == CONTEST_EFFECT_EXCITE_AUDIENCE_IN_ANY_CONTEST)
+        mask |= 1 << CE_TEND_EXPRESSIVIDADE;
+    return mask;
+}
+
+static s32 HinderedPenalty(const struct CEParticipant *p, u8 tend)
+{
+    return 1000 * (100 - p->training[sTendencyCompensation[tend]]) / 100;
+}
+
+// The Nature on one action, 1% = 100: +10% if it tests the favoured tendency, the trained penalty if it tests
+// the hindered one (at most one bonus and one penalty per action)
+// bit 0: the move tests the favoured tendency, bit 1: the hindered one
+u8 CE_GetNatureSides(const struct ContestEngine *ce, u8 who, u16 move)
+{
+    const struct CEParticipant *p = &ce->p[who];
+    u8 mask = TestedTendencies(ce, who, move), fav = CE_GetNatureFavored(p->nature), hin = CE_GetNatureHindered(p->nature);
+    u8 sides = 0;
+    if (fav != CE_TEND_NONE && (mask & (1 << fav)))
+        sides |= 1;
+    if (hin != CE_TEND_NONE && (mask & (1 << hin)))
+        sides |= 2;
+    return sides;
+}
+
+s32 CE_GetNatureModifier(const struct ContestEngine *ce, u8 who, u16 move)
+{
+    const struct CEParticipant *p = &ce->p[who];
+    u8 mask = TestedTendencies(ce, who, move), fav = CE_GetNatureFavored(p->nature), hin = CE_GetNatureHindered(p->nature);
+    s32 mod = 0;
+    if (fav != CE_TEND_NONE && (mask & (1 << fav)))
+        mod += 1000;
+    if (hin != CE_TEND_NONE && (mask & (1 << hin)))
+        mod -= HinderedPenalty(p, hin);
+    return mod;
+}
+
+// The Nature on what happens to the Pokemon (resistance, pressure): % of the bad effect it takes,
+// 90 when the tendency is favoured, up to 110 when it is hindered (training reduces it)
+static s32 NatureFactor(const struct CEParticipant *p, u8 tend)
+{
+    if (CE_GetNatureFavored(p->nature) == tend)
+        return 90;
+    if (CE_GetNatureHindered(p->nature) == tend)
+        return 100 + HinderedPenalty(p, tend) / 100;
+    return 100;
+}
 
 // PA-base (1-5) and interference points (0-2) of the catalogues, per original Contest effect
 u8 CE_GetPABase(u16 move)
@@ -589,24 +656,19 @@ static s32 SlipChance(const struct ContestEngine *ce, u8 who)
     s32 conf = CE_GetConfidence(ce, who);
     if (conf < PROV_LOW_CONFIDENCE)
         chance += (PROV_LOW_CONFIDENCE - conf) * PROV_CONFIDENCE_SLIP;
-    return chance;
+    // Coragem: execution under pressure
+    return chance * NatureFactor(&ce->p[who], CE_TEND_CORAGEM) / 100;
 }
 
 // Efficiency modifier of an action, 1% = 100: characteristics + training + Nature, capped -15%..+20%;
 // condition penalties come after, each on its own component (max -25% per component).
-static s32 Efficiency(const struct CEParticipant *p, u16 move, u8 action, s32 *condPart)
+static s32 Efficiency(const struct ContestEngine *ce, u8 who, u16 move, u8 action, s32 *condPart)
 {
+    const struct CEParticipant *p = &ce->p[who];
     u8 cat = GetMoveContestCategory(move);
-    u8 tend = sActionTendency[action];
     s32 mod = p->feat[cat] * 800 / 255;                        // primary characteristic; no secondary registered
     mod += p->training[sActionTraining[action]] * 600 / 100;
-    if (tend != CE_TEND_NONE)
-    {
-        if (CE_GetNatureFavored(p->nature) == tend)
-            mod += 1000;
-        else if (CE_GetNatureHindered(p->nature) == tend)
-            mod -= 1000 * (100 - p->training[sTendencyCompensation[tend]]) / 100;
-    }
+    mod += CE_GetNatureModifier(ce, who, move);
     mod = max(EFF_MIN, min(EFF_MAX, mod));
 
     *condPart = 0;
@@ -725,6 +787,7 @@ void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
             continue;
         score = CE_GetPABase(move) * 100;
         score += CE_GetPABase(move) * CE_GetStageModifier(ce, who, move, NULL, NULL, NULL) / 100;
+        score += CE_GetPABase(move) * CE_GetNatureModifier(ce, who, move) / 100;   // plays to its Nature
         // changing the stage is worth it when the rest of the set takes advantage of it
         if (CE_GetMoveWeather(move) != CE_WEATHER_NONE && CE_GetMoveWeather(move) != ce->stage.weather)
         {
@@ -878,17 +941,19 @@ static void Disturb(struct ContestEngine *ce, struct CEActionReport *r, u8 targe
     if (!hit.noFocoLoss)
     {
         before = t->foco;
-        CE_AddFoco(ce, target, -(PROV_FOCO_PER_POINT * points * hit.factor / 100 * hit.focoFactor / 100));
+        // Concentracao preserves the foco
+        CE_AddFoco(ce, target, -(PROV_FOCO_PER_POINT * points * hit.factor / 100 * hit.focoFactor / 100 * NatureFactor(t, CE_TEND_CONCENTRACAO) / 100));
         hit.focoLost = before - t->foco;
     }
     if (ce->features & CE_FEAT_NERVES)
     {
-        v = PROV_NERV_PER_POINT * points * (200 - t->estab) / 200 * hit.factor / 100;
+        // Estabilidade resists the interruption
+        v = PROV_NERV_PER_POINT * points * (200 - t->estab) / 200 * hit.factor / 100 * NatureFactor(t, CE_TEND_ESTABILIDADE) / 100;
         CE_AddNerv(ce, target, CEAb_NervGain(ce, target, r->actor, r->move, v));
         if (!hit.noEstabLoss)
         {
             before = t->estab;
-            CE_AddEstab(ce, target, -(PROV_ESTAB_PER_POINT * points * hit.factor / 100 * hit.estabFactor / 100));
+            CE_AddEstab(ce, target, -(PROV_ESTAB_PER_POINT * points * hit.factor / 100 * hit.estabFactor / 100 * NatureFactor(t, CE_TEND_ESTABILIDADE) / 100));
             hit.estabLost = before - t->estab;
         }
     }
@@ -1076,7 +1141,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     // "better when the audience is excited": the weather and terrain moves among others
     if (GetMoveContestEffect(move) == CONTEST_EFFECT_BETTER_WHEN_AUDIENCE_EXCITED)
         r->paBase += ce->audience / 2;
-    mod = Efficiency(p, move, action, &condPart);
+    mod = Efficiency(ce, who, move, action, &condPart);
     if (CEAb_IgnoresConditionPenalty(ce, who, CE_COND_DESGASTE))   // Poison Heal
         condPart += ConditionPenalty(p, CE_COND_DESGASTE);
     // the stage: the hazards laid by the rivals, then the weather and the terrain
