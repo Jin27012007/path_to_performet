@@ -4,7 +4,8 @@ gold-fringed valance, side drapes tied at the dark wings, footlights on the stag
 the judges' table with the three judges seen from behind; a large audience on tiered seats around
 it, with carpet aisles. Paints the whole 15x11-block room (240x176 px): `paint(category)`.
 
-Colours are grouped so every 8x8 tile fits one of the 7 BG palettes of a secondary tileset:
+The audience and the judges are Emerald's own overworld NPCs seen from behind, one NPC palette
+group per tier. Colours are grouped so every 8x8 tile fits one of the 7 BG palettes of a secondary tileset:
 curtains/aisles, wood/emblem, two audience palettes (alternate tiers), one per judge."""
 import os
 from PIL import Image, ImageDraw
@@ -36,79 +37,61 @@ WING_X0, WING_X1 = 48, 192          # the stage, wings included (columns 3..11)
 FLOOR_Y0, LIP_Y = 32, 96            # rows 2..5, lip at the top of row 6
 TABLE_X0, TABLE_X1 = 72, 168
 
-SPR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sprites')
+PEOPLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'graphics', 'object_events', 'pics', 'people')
+# Emerald's own overworld NPCs, seen from behind (frame 1 of each sheet), grouped by the NPC palette they use:
+# every audience tier takes one group, so the crowd keeps the game's own colours and shading.
+GROUPS = [
+    'boy_1 girl_2 man_1 man_2 woman_2 old_woman beauty picnicker camper rich_boy gentleman black_belt',
+    'boy_2 woman_1 woman_4 fat_man youngster sailor hiker school_kid_m bug_catcher',
+    'boy_3 man_4 expert_m expert_f maniac psychic_m reporter_f reporter_m hex_maniac artist',
+    'girl_1 girl_3 man_3 woman_3 woman_5 pokefan_m pokefan_f twin fisherman',
+]
+JUDGE_NPCS = [('lass', 2), ('old_man', 2), ('man_5', 3)]   # Lis, Otavio, Teo
+CROWD_ROWS = (10, 26)      # the part of the back frame a seated person shows (head and shoulders)
+JUDGE_ROWS = (10, 32)
+NPC_COLOURS = 12           # per group, with 3 tier colours: one 15-colour BG palette
 
-def _quant(cells, n):
-    """Reduce the opaque colours of some RGBA cells to n shared colours (near-black -> OUT)."""
-    cols = []
-    for c in cells:
-        for p in c.get_flattened_data():
-            if p[3] >= 128 and max(p[:3]) > 24:
-                cols.append(p[:3])
-    strip = Image.new('RGB', (len(cols), 1)); strip.putdata(cols)
-    q = strip.quantize(colors=n, method=Image.Quantize.MAXCOVERAGE)
-    pal = q.getpalette()[:n * 3]; m = dict(zip(cols, (tuple(pal[i * 3:i * 3 + 3]) for i in q.get_flattened_data())))
+def _back(name, rows):
+    p = Image.open(os.path.join(PEOPLE, name + '.png'))
+    return p.crop((16, rows[0], 32, rows[1]))
+
+_groups_cache = {}
+def _groups():
+    """Per group: (list of RGBA crowd crops, dict judge name -> RGBA crop), colours reduced to NPC_COLOURS."""
+    if _groups_cache: return _groups_cache['g']
     out = []
-    for c in cells:
-        o = Image.new('RGBA', c.size, (0, 0, 0, 0)); po = o.load(); pc = c.load()
-        for y in range(c.height):
-            for x in range(c.width):
-                p = pc[x, y]
-                if p[3] >= 128:
-                    po[x, y] = (OUT if max(p[:3]) <= 24 else m[p[:3]]) + (255,)
-        out.append(o)
+    for g, names in enumerate(GROUPS):
+        crops = [_back(n, CROWD_ROWS) for n in names.split()]
+        jcrops = {n: _back(n, JUDGE_ROWS) for n, jg in JUDGE_NPCS if jg == g}
+        pal = crops[0].getpalette()[:48]; col = [tuple(pal[i * 3:i * 3 + 3]) for i in range(16)]
+        use = [0] * 16
+        for c in crops + list(jcrops.values()):
+            for v in c.get_flattened_data(): use[v] += 1
+        used = [i for i in range(1, 16) if use[i]]
+        keep = sorted(used, key=lambda i: -use[i])[:NPC_COLOURS]
+        remap = {i: (i if i in keep else min(keep, key=lambda k: sum((x - y) ** 2 for x, y in zip(col[i], col[k])))) for i in range(1, 16)}
+        def rgba(c):
+            o = Image.new('RGBA', c.size, (0, 0, 0, 0)); po = o.load(); pc = c.load()
+            for y in range(c.height):
+                for x in range(c.width):
+                    if pc[x, y]: po[x, y] = col[remap[pc[x, y]]] + (255,)
+            return o
+        out.append(([rgba(c) for c in crops], {n: rgba(c) for n, c in jcrops.items()}))
+    _groups_cache['g'] = out
     return out
-
-def _audience():
-    """The 16 people of sprites/audience_back.png (16x16 cells, 2 rows): one colour group per row."""
-    im = Image.open(os.path.join(SPR, 'audience_back.png')).convert('RGBA')
-    rows = [[im.crop((i * 16, r * 16, i * 16 + 16, r * 16 + 16)) for i in range(8)] for r in range(2)]
-    return [_quant(rows[0], AUD_COLOURS), _quant(rows[1], AUD_COLOURS)]
-
-def _judges():
-    """The three judges of sprites/judges_back.png, cut from the generated wall and chairs."""
-    im = Image.open(os.path.join(SPR, 'judges_back.png')).convert('RGBA'); p = im.load()
-    BG = {(165, 151, 128), (43, 42, 56), (88, 86, 101), (64, 72, 86), (54, 46, 50), (88, 75, 69)}
-    out = []
-    for j in range(3):
-        x0 = j * 32; H = 27
-        def kind(x, y):
-            c = p[x0 + x, y]
-            if c[3] < 128 or c[:3] in BG: return 'bg'
-            return 'line' if max(c[:3]) <= 24 else 'fig'
-        fig = {(x, y) for x in range(32) for y in range(2, H) if kind(x, y) == 'fig'}
-        line = {(x, y) for x in range(32) for y in range(2, H) if kind(x, y) == 'line'
-                and any((x + dx, y + dy) in fig for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))}
-        keep = fig | line
-        # holes inside the figure stay: flood the outside from the cell border
-        seen = set(); st = [(x, y) for x in range(32) for y in (0, H - 1)] + [(x, y) for x in (0, 31) for y in range(H)]
-        while st:
-            q = st.pop()
-            if q in seen or q in keep or not (0 <= q[0] < 32 and 0 <= q[1] < H): continue
-            seen.add(q); x, y = q; st += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
-        c = Image.new('RGBA', (32, H), (0, 0, 0, 0)); pc = c.load()
-        for y in range(H):
-            for x in range(32):
-                if (x, y) not in seen and (x, y) not in keep and y < 2: continue
-                if (x, y) not in seen: pc[x, y] = p[x0 + x, y]
-        out.append(_quant([c], JUDGE_COLOURS)[0])
-    return out
-
-AUD_COLOURS, JUDGE_COLOURS = 10, 7
 
 def crowd_block(w, h, phase):
-    """Tiers of people seen from behind, 16 px each, alternating the two audience colour groups."""
-    people = _audience()
+    """Tiers of seated Emerald NPCs seen from behind, 16 px each; each tier uses one NPC palette group."""
+    groups = _groups()
     im = Image.new('RGB', (w + 32, h), BACK[0]); d = ImageDraw.Draw(im)
     y = 0; t = 0
     while y < h:
-        grp = (t + phase) % 2
+        g = (t + phase) % len(groups); people = groups[g][0]
         d.rectangle([0, y, w + 31, y + 15], fill=BACK[1]); d.line([0, y, w + 31, y], fill=BACK[2])
-        d.rectangle([0, y + 13, w + 31, y + 15], fill=BACK[2])
-        d.line([0, y + 13, w + 31, y + 13], fill=BACK[3]); d.line([0, y + 15, w + 31, y + 15], fill=BACK[0])
+        d.rectangle([0, y + 13, w + 31, y + 15], fill=BACK[2]); d.line([0, y + 15, w + 31, y + 15], fill=BACK[0])
         x = ((t + phase) % 2) * 7 - 1; k = t * 5 + phase * 3
         while x < w + 32:
-            spr = people[grp][(k * 3) % 8]
+            spr = people[(k * 5) % len(people)]
             im.paste(spr, (x, y), spr)
             x += 15 if k % 3 else 14; k += 1
         y += 16; t += 1
@@ -201,15 +184,15 @@ def paint(category=0):
 
     # ---- judges' table (row 6 under the lip) and the judges, from behind ----
     d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 135], fill=BACK[0])
-    d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 111], fill=CLOTH_T, outline=OUT)
+    d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 107], fill=CLOTH_T, outline=OUT)
     d.line([TABLE_X0 + 1, 105, TABLE_X1 - 2, 105], fill=WHITE)
-    d.rectangle([TABLE_X0, 112, TABLE_X1 - 1, 118], fill=CUR[1], outline=OUT)
-    d.line([TABLE_X0 + 1, 112, TABLE_X1 - 2, 112], fill=CUR[2])
-    for j, spr in enumerate(_judges()):
-        jx = TABLE_X0 + j * 32
-        d.rectangle([jx + 7, 124, jx + 24, 134], fill=CUR[1], outline=OUT)      # chair back
-        d.line([jx + 8, 125, jx + 23, 125], fill=CUR[3])
-        im.paste(spr, (jx, 104), spr)
+    d.rectangle([TABLE_X0, 108, TABLE_X1 - 1, 111], fill=CUR[1], outline=OUT)
+    d.line([TABLE_X0 + 1, 108, TABLE_X1 - 2, 108], fill=CUR[2])
+    d.rectangle([TABLE_X0, 128, TABLE_X1 - 1, 135], fill=BACK[1]); d.line([TABLE_X0, 128, TABLE_X1 - 1, 128], fill=BACK[2])
+    groups = _groups()
+    for j, (name, g) in enumerate(JUDGE_NPCS):
+        spr = groups[g][1][name]
+        im.paste(spr, (TABLE_X0 + 8 + j * 32, 112), spr)
     return im
 
 if __name__ == '__main__':
