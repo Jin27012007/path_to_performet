@@ -25,12 +25,16 @@
 #include "contest_engine.h"
 #include "contest_engine_abilities.h"
 #include "contest_engine_items.h"
+#include "battle_main.h"
+#include "berry.h"
 #include "item.h"
 #include "move.h"
+#include "pokeblock.h"
 #include "pokemon.h"
 #include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/battle_move_effects.h"
+#include "constants/berry.h"
 #include "constants/hold_effects.h"
 #include "constants/items.h"
 #include "constants/moves.h"
@@ -40,6 +44,11 @@
 #define IT_STAGE_MAX    16      // weather and terrain: at most 4 rounds
 #define IT_ANY_TYPE     NUMBER_OF_MON_TYPES
 #define IT_GRASS_WATER  (NUMBER_OF_MON_TYPES + 1)
+#define IT_PHYSICAL     (NUMBER_OF_MON_TYPES + 2)
+
+// itSure
+#define SURE_NO_SLIP    (1 << 0)    // Micle
+#define SURE_COMBO      (1 << 1)    // Lansat
 
 // itUsed
 #define IT_USED_CONSUMED    (1 << 0)
@@ -381,12 +390,69 @@ static s32 PinchLine(const struct ContestEngine *ce, u8 who, s32 line, bool8 bel
     return line;
 }
 
-static void AteBerry(struct ContestEngine *ce, struct CEActionReport *r, u8 who, u8 line)
+static void AteBerryVs(struct ContestEngine *ce, struct CEActionReport *r, u8 who, u8 line, u8 rival)
 {
     if (CE_GetAbility(ce, who) == ABILITY_CHEEK_POUCH)
         CE_AddEstab(ce, who, 10);
-    Event(ce, r, who, line, 0);
+    Event(ce, r, who, line, rival);
     Consume(ce, who);
+}
+
+static void AteBerry(struct ContestEngine *ce, struct CEActionReport *r, u8 who, u8 line)
+{
+    AteBerryVs(ce, r, who, line, 0);
+}
+
+#define PINCH_CONFIDENCE 25
+
+static void PinchBerry(struct ContestEngine *ce, struct CEActionReport *r, u8 who, u16 item)
+{
+    struct CEParticipant *p = &ce->p[who];
+    u8 line = CE_ITL_NONE;
+    s32 mult = 1;
+    if (item == ITEM_STARF_BERRY)     // one of the three, twice as much
+    {
+        static const u16 sStarf[] = { ITEM_GANLON_BERRY, ITEM_PETAYA_BERRY, ITEM_APICOT_BERRY };
+        item = sStarf[CE_Rand(ce, ARRAY_COUNT(sStarf))];
+        mult = 2;
+    }
+    switch (item)
+    {
+    case ITEM_LIECHI_BERRY:     // Attack: the next physical move shines
+        p->itNextPA = 1;
+        p->itNextType = IT_PHYSICAL;
+        line = CE_ITL_POWER;
+        break;
+    case ITEM_GANLON_BERRY:     // Defense
+        CE_AddEstab(ce, who, BerryAmount(ce, who, 15) * mult);
+        line = CE_ITL_ESTAB;
+        break;
+    case ITEM_SALAC_BERRY:      // Speed: in front next round
+        p->itInitNext += BerryAmount(ce, who, 10);
+        line = CE_ITL_FAST;
+        break;
+    case ITEM_PETAYA_BERRY:     // Sp. Attack
+        CE_AddFoco(ce, who, BerryAmount(ce, who, 15) * mult);
+        line = CE_ITL_FOCO;
+        break;
+    case ITEM_APICOT_BERRY:     // Sp. Defense
+        CE_AddNerv(ce, who, -BerryAmount(ce, who, 15) * mult);
+        line = CE_ITL_CALM;
+        break;
+    case ITEM_LANSAT_BERRY:     // critical hits: the next continuation cannot lose the thread
+        p->itSure |= SURE_COMBO;
+        line = CE_ITL_SURE;
+        break;
+    case ITEM_MICLE_BERRY:      // accuracy: the next action cannot slip
+        p->itSure |= SURE_NO_SLIP;
+        line = CE_ITL_SURE;
+        break;
+    case ITEM_CUSTAP_BERRY:     // moves first next round
+        p->itInitNext += 20;
+        line = CE_ITL_FAST;
+        break;
+    }
+    AteBerry(ce, r, who, line);
 }
 
 // the pinch Berries, checked whenever a value may have dropped
@@ -435,6 +501,19 @@ static void CheckBerries(struct ContestEngine *ce, struct CEActionReport *r, u8 
                 CE_AddNerv(ce, who, 5);
             AteBerry(ce, r, who, CE_ITL_ESTAB);
         }
+        break;
+    // the battle's pinch Berries: when the Confianca bar drops to a quarter
+    case ITEM_LIECHI_BERRY:
+    case ITEM_GANLON_BERRY:
+    case ITEM_SALAC_BERRY:
+    case ITEM_PETAYA_BERRY:
+    case ITEM_APICOT_BERRY:
+    case ITEM_LANSAT_BERRY:
+    case ITEM_STARF_BERRY:
+    case ITEM_MICLE_BERRY:
+    case ITEM_CUSTAP_BERRY:
+        if (CE_GetConfidence(ce, who) < PinchLine(ce, who, PINCH_CONFIDENCE, TRUE))
+            PinchBerry(ce, r, who, item);
         break;
     }
 }
@@ -498,6 +577,28 @@ static void CheckConditionCures(struct ContestEngine *ce, struct CEActionReport 
     }
 }
 
+// the flavour a Berry tastes most of: Spicy-Cool, Dry-Beauty, Sweet-Cute, Bitter-Smart, Sour-Tough
+static u8 BerryCategory(u16 item)
+{
+    const struct BerryInfo *b = GetBerryInfo(ItemIdToBerryType(item));
+    u8 v[FLAVOR_COUNT] = { b->spicy, b->dry, b->sweet, b->bitter, b->sour };
+    u32 i, best = 0;
+    for (i = 1; i < FLAVOR_COUNT; i++)
+        if (v[i] > v[best])
+            best = i;
+    return best;
+}
+
+// Enigma: an interference of a type its own types fear
+static bool8 IsSuperEffective(const struct CEParticipant *p, u8 type)
+{
+    u8 t1 = gSpeciesInfo[p->species].types[0], t2 = gSpeciesInfo[p->species].types[1];
+    u32 mod = gTypeEffectivenessTable[type][t1];
+    if (t2 != t1)
+        mod = mod * gTypeEffectivenessTable[type][t2] / UQ_4_12(1.0);
+    return mod > UQ_4_12(1.0);
+}
+
 // ---------------------------------------------------------------- the rivals' items
 // The rivals' data has no item: from Super rank on they carry one, chosen by their personality
 // among the items that suit their set (the species item first).
@@ -546,7 +647,17 @@ u16 CEIt_ChooseRivalItem(const struct ContestEngine *ce, u8 who)
             return sTypeBoosters[GetMoveType(best)];
         return ITEM_SITRUS_BERRY;
     case 1: return sCategoryScarves[ce->category];
-    case 2: return ITEM_SITRUS_BERRY;
+    case 2:     // a Berry: Sitrus, Lum, a pinch Berry or one that tastes of the Contest's category
+    {
+        static const u16 sFlavour[CONTEST_CATEGORIES_COUNT] = { ITEM_SPELON_BERRY, ITEM_PAMTRE_BERRY, ITEM_WATMEL_BERRY, ITEM_DURIN_BERRY, ITEM_BELUE_BERRY };
+        switch ((p->personality >> 16) % 4)
+        {
+        case 0:  return ITEM_SITRUS_BERRY;
+        case 1:  return ITEM_LUM_BERRY;
+        case 2:  return ITEM_PETAYA_BERRY;
+        default: return sFlavour[ce->category];
+        }
+    }
     case 3: return ITEM_LEFTOVERS;
     case 4: return ITEM_QUICK_CLAW;
     default: return (ce->rank >= CONTEST_RANK_MASTER) ? ITEM_LIFE_ORB : ITEM_SHELL_BELL;
@@ -717,6 +828,8 @@ s32 CEIt_SlipChance(const struct ContestEngine *ce, u8 who, u16 move, s32 chance
     // Protective Pads: contact moves carry no risk penalty
     if (HeldItem(ce, who) == ITEM_PROTECTIVE_PADS && MoveMakesContact(move) && CE_GetPABase(move) >= 4)
         chance = chance * 3 / 4;
+    if (ce->p[who].itSure & SURE_NO_SLIP)   // Micle Berry
+        chance = 0;
     return chance;
 }
 
@@ -742,6 +855,21 @@ void CEIt_OnSlip(struct ContestEngine *ce, struct CEActionReport *r, u8 who)
             CE_AddNerv(ce, who, 5);
         break;
     }
+}
+
+// Lansat Berry: the next continuation keeps the thread
+s32 CEIt_ComboContinuation(const struct ContestEngine *ce, u8 who, s32 chance)
+{
+    return (ce->p[who].itSure & SURE_COMBO) ? 10000 : chance;
+}
+
+// Leppa Berry: once, repeating a move costs nothing (the battle's PP restored)
+bool8 CEIt_ForgivesRepeat(struct ContestEngine *ce, struct CEActionReport *r, u8 who)
+{
+    if (HeldItem(ce, who) != ITEM_LEPPA_BERRY || !CanEat(ce, who))
+        return FALSE;
+    AteBerry(ce, r, who, CE_ITL_FORGIVE);
+    return TRUE;
 }
 
 // Eject Button: the action it moved loses a little of its potential
@@ -770,7 +898,8 @@ s32 CEIt_Appeal(struct ContestEngine *ce, struct CEActionReport *r, u8 who)
 
     // energy stored by an earlier hit
     if (p->itNextPA && (p->itNextType == IT_ANY_TYPE || p->itNextType == type
-                     || (p->itNextType == IT_GRASS_WATER && (type == TYPE_GRASS || type == TYPE_WATER))))
+                     || (p->itNextType == IT_GRASS_WATER && (type == TYPE_GRASS || type == TYPE_WATER))
+                     || (p->itNextType == IT_PHYSICAL && IsPhysical(move))))
     {
         pa += p->itNextPA * IT_PA;
         p->itNextPA = 0;
@@ -1006,6 +1135,14 @@ void CEIt_BeforeHit(struct ContestEngine *ce, struct CEActionReport *r, struct C
 {
     struct CEParticipant *t = &ce->p[hit->target];
     u16 item = HeldItem(ce, hit->target);
+    // the type-resist Berries: an interference of their type lands at half strength
+    if (GetItemHoldEffect(item) == HOLD_EFFECT_RESIST_BERRY && GetItemHoldEffectParam(item) == MoveType(ce, hit->attacker, hit->move)
+     && CanEat(ce, hit->target))
+    {
+        hit->factor = hit->factor / (CE_GetAbility(ce, hit->target) == ABILITY_RIPEN ? 4 : 2);
+        AteBerry(ce, r, hit->target, CE_ITL_HALVE);
+        return;
+    }
     switch (item)
     {
     case ITEM_AIR_BALLOON:  // a ground interference only pops it
@@ -1050,6 +1187,13 @@ void CEIt_BeforeHit(struct ContestEngine *ce, struct CEActionReport *r, struct C
             Event(ce, r, hit->target, CE_ITL_SOFTEN, 0);
         }
         break;
+    case ITEM_KEE_BERRY:
+    case ITEM_MARANGA_BERRY:
+    case ITEM_JABOCA_BERRY:
+    case ITEM_ROWAP_BERRY:
+    case ITEM_ENIGMA_BERRY:
+    case ITEM_ENIGMA_BERRY_E_READER:
+        break;      // after the hit
     case ITEM_RED_CARD:     // cancels the side effect, not the move
         t->itBlockCond = TRUE;
         CE_AddFoco(ce, hit->attacker, -5);
@@ -1218,6 +1362,37 @@ void CEIt_AfterHit(struct ContestEngine *ce, struct CEActionReport *r, struct CE
         break;
     case ITEM_RING_TARGET:  // easy to read: it also reads the others
         CE_AddFoco(ce, tg, 5);
+        break;
+    case ITEM_JABOCA_BERRY: // the rival that hit it pays: physical
+    case ITEM_ROWAP_BERRY:  // ... special
+        if ((item == ITEM_JABOCA_BERRY ? IsPhysical(move) : IsSpecial(move)) && CanEat(ce, tg))
+        {
+            CE_AddFoco(ce, at, -BerryAmount(ce, tg, 10));
+            AteBerryVs(ce, r, tg, CE_ITL_RETALIATE, at);
+        }
+        break;
+    case ITEM_KEE_BERRY:    // Defense after a physical interference
+        if (IsPhysical(move) && CanEat(ce, tg))
+        {
+            CE_AddEstab(ce, tg, BerryAmount(ce, tg, 10));
+            AteBerry(ce, r, tg, CE_ITL_ESTAB);
+        }
+        break;
+    case ITEM_MARANGA_BERRY: // Sp. Defense after a special one
+        if (IsSpecial(move) && CanEat(ce, tg))
+        {
+            CE_AddNerv(ce, tg, -BerryAmount(ce, tg, 10));
+            AteBerry(ce, r, tg, CE_ITL_CALM);
+        }
+        break;
+    case ITEM_ENIGMA_BERRY:
+    case ITEM_ENIGMA_BERRY_E_READER:
+        if (IsSuperEffective(t, type) && CanEat(ce, tg))
+        {
+            CE_AddFoco(ce, tg, BerryAmount(ce, tg, 10));
+            CE_AddEstab(ce, tg, BerryAmount(ce, tg, 10));
+            AteBerry(ce, r, tg, CE_ITL_RECOVER);
+        }
         break;
     }
     CheckBerries(ce, r, tg);
@@ -1418,6 +1593,20 @@ void CEIt_AfterAction(struct ContestEngine *ce, struct CEActionReport *r, u8 who
         }
         break;
     }
+    // the flavour Berries (Pokeblock and EV Berries): eaten after a move of their flavour's category
+    if (item >= ITEM_RAZZ_BERRY && item <= ITEM_BELUE_BERRY && cat == BerryCategory(item) && CanEat(ce, who))
+    {
+        s8 taste = gPokeblockFlavorCompatibilityTable[p->nature * FLAVOR_COUNT + cat];
+        CE_AddFoco(ce, who, BerryAmount(ce, who, (taste > 0) ? 10 : 5));
+        if (taste >= 0)
+            CE_AddNerv(ce, who, -BerryAmount(ce, who, 5));
+        AteBerry(ce, r, who, (taste > 0) ? CE_ITL_TASTE : CE_ITL_EAT);
+    }
+    // the pinch Berry's promise lasts one action
+    if (!r->slip)
+        p->itSure &= ~SURE_NO_SLIP;
+    if (r->action == CE_ACT_COMBO)
+        p->itSure &= ~SURE_COMBO;
     CheckConditionCures(ce, r, who);
     CheckBerries(ce, r, who);
 }
@@ -1508,8 +1697,8 @@ bool8 CEIt_IgnoresHazard(struct ContestEngine *ce, struct CEActionReport *r, u8 
         if (OncePerRound(p, IT_ROUND_DEFENCE))
             return TRUE;
         break;
-    case ITEM_AIR_BALLOON:  // floats over the first one, then pops
-        Event(ce, r, who, CE_ITL_POP, 0);
+    case ITEM_AIR_BALLOON:  // floats over the first one, then pops (said with the hazards, before the move)
+        r->balloonPopped = TRUE;
         Consume(ce, who);
         return TRUE;
     }

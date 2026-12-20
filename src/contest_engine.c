@@ -1193,6 +1193,8 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     r->paMove = pa;
     if (r->repeated && CEAb_IgnoresRepeat(ce, who))
         r->repeated = FALSE;    // Gorilla Tactics forced it
+    if (r->repeated && CEIt_ForgivesRepeat(ce, r, who))
+        r->repeated = FALSE;    // Leppa Berry
     if (r->repeated)
     {
         r->repeatPenalty = pa * PROV_REPEAT_PENALTY / 100;
@@ -1208,6 +1210,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         s32 cont = 10000 - ConditionPenalty(p, CE_COND_DESORIENTACAO);
         if (p->foco < PROV_LOW_FOCUS)
             cont -= 2500;
+        cont = CEIt_ComboContinuation(ce, who, cont);  // Lansat Berry
         if (!CE_Roll(ce, cont))
         {
             p->combo.active = FALSE;

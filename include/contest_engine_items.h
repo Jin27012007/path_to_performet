@@ -35,6 +35,11 @@ enum
     CE_ITL_TIRED,       // "Cansou um pouco..."
     CE_ITL_HURT,        // "Perdeu a firmeza..."
     CE_ITL_RECOVER,     // "Retomou o ritmo!"
+    CE_ITL_TASTE,       // "Adorou o sabor!"
+    CE_ITL_HALVE,       // "O golpe perdeu força!"
+    CE_ITL_SURE,        // "Ficou confiante!"
+    CE_ITL_POWER,       // "Ganhou força!"
+    CE_ITL_FORGIVE,     // "Repetiu sem perder PA!"
     CE_ITL_COUNT
 };
 
@@ -47,6 +52,8 @@ s32 CEIt_Initiative(struct ContestEngine *ce, u8 who);
 void CEIt_OrderLast(struct ContestEngine *ce);
 void CEIt_ActionStart(struct ContestEngine *ce, struct CEActionReport *r, u8 who);
 s32 CEIt_SlipChance(const struct ContestEngine *ce, u8 who, u16 move, s32 chance);
+s32 CEIt_ComboContinuation(const struct ContestEngine *ce, u8 who, s32 chance);
+bool8 CEIt_ForgivesRepeat(struct ContestEngine *ce, struct CEActionReport *r, u8 who);
 void CEIt_OnSlip(struct ContestEngine *ce, struct CEActionReport *r, u8 who);
 s32 CEIt_Efficiency(const struct ContestEngine *ce, u8 who);
 s32 CEIt_Appeal(struct ContestEngine *ce, struct CEActionReport *r, u8 who);

@@ -201,6 +201,7 @@ struct CEParticipant
     bool8 itBlockCond;                  // Red Card: the condition of the current action does not stick
     bool8 itQuickLast;                  // Quick Claw fired last round
     bool8 itSlipRound;                  // slipped this round (Soothe Bell)
+    u8 itSure;                          // pinch Berries: the next action cannot slip / lose the thread
 
     // choices of the current round (sealed until everybody has chosen)
     u8 moveSlot;
@@ -265,6 +266,7 @@ struct CEActionReport
     bool8 comboIntact;      // the combo it continued had not been touched by interference
     bool8 slipAvoided;
     bool8 floated;          // Levitate kept it above the hazards
+    bool8 balloonPopped;    // its Air Balloon floated over a hazard and popped
     // abilities that showed up in this action, in order
     s32 abilityPA;
     s32 itemPA;

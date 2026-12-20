@@ -1066,7 +1066,7 @@ static void DrawMoveMenu(void)
 
         if (!CE_IsMoveSelectable(gContestEngine, CE_PLAYER, sScreen->moveCursor))
             Print(WIN_MDESC, FONT_NORMAL, p->abLocked == 2 ? COMPOUND_STRING("Preso a outro golpe!") : COMPOUND_STRING("Bloqueado nesta rodada!"), 2, 0, sColorPink);
-        else if (move == p->lastMove && p->abLocked != 2)
+        else if (move == p->lastMove && p->abLocked != 2 && CE_GetItem(gContestEngine, CE_PLAYER) != ITEM_LEPPA_BERRY)
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Repetido: metade dos PA!"), 2, 0, sColorPink);
         else if (CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, move))
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("COMBO! Continua a sequência."), 2, 0, sColorMint);
@@ -1240,6 +1240,11 @@ static const u8 *const sItemLines[CE_ITL_COUNT] =
     [CE_ITL_TIRED]     = COMPOUND_STRING("\nCansou um pouco..."),
     [CE_ITL_HURT]      = COMPOUND_STRING("\nPerdeu a firmeza..."),
     [CE_ITL_RECOVER]   = COMPOUND_STRING("\nRetomou o ritmo!"),
+    [CE_ITL_TASTE]     = COMPOUND_STRING("\nAdorou o sabor!"),
+    [CE_ITL_HALVE]     = COMPOUND_STRING("\nO golpe perdeu força!"),
+    [CE_ITL_SURE]      = COMPOUND_STRING("\nFicou confiante!"),
+    [CE_ITL_POWER]     = COMPOUND_STRING("\nGanhou força!"),
+    [CE_ITL_FORGIVE]   = COMPOUND_STRING("\nRepetiu sem perder PA!"),
 };
 
 static u8 *BuildItemEvent(u8 *s, const struct CEAbEvent *e)
@@ -1357,6 +1362,15 @@ static void BuildHazardMessage(const struct CEActionReport *r)
         s = StringCopy(s, COMPOUND_STRING(" de "));
         s = AppendName(s, r->actor);
         s = StringCopy(s, COMPOUND_STRING("!\nPassou flutuando!"));
+    }
+    if (r->balloonPopped)
+    {
+        if (s != b)
+            *s++ = CHAR_SPACE;
+        s = StringCopy(s, GetItemName(ITEM_AIR_BALLOON));
+        s = StringCopy(s, COMPOUND_STRING(" de "));
+        s = AppendName(s, r->actor);
+        s = StringCopy(s, COMPOUND_STRING("!\nO balão estourou!"));
     }
     if (r->hazardAbsorbed)
     {
