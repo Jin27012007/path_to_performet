@@ -141,7 +141,6 @@ static void WarpToLilycoveOpening(void)
     // The broadcast ends on the cabin's monitor: boat cabin -> deck -> port.
     VarSet(VAR_OPENING_STATE, OPENING_STATE_CABIN);
     FlagSet(FLAG_OPENING_REGISTERED);
-    FlagSet(FLAG_OPENING_COMMERCIAL_DONE);
     SetWarpDestination(MAP_GROUP(MAP_OPENING_BOAT_CABIN), MAP_NUM(MAP_OPENING_BOAT_CABIN), WARP_ID_NONE, 4, 4);
 }
 

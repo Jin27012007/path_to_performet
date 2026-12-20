@@ -64,8 +64,8 @@
 #define FLAG_HIDE_HOUSE4_FATHER            0x2A // Lilycove opening
 #define FLAG_HOUSE4_GIFTS_DONE             0x2B // Lilycove opening
 #define FLAG_READ_FATHER_NOTE              0x2C // Lilycove opening
-#define FLAG_HIDE_OPENING_PERFORMERS       0x2D // Lilycove opening
-#define FLAG_OPENING_COMMERCIAL_DONE       0x2E // Lilycove opening
+#define FLAG_UNUSED_0x02D    0x2D // Unused Flag
+#define FLAG_UNUSED_0x02E    0x2E // Unused Flag
 #define FLAG_OPENING_ARRIVED               0x2F // Lilycove opening
 #define FLAG_SAW_EMPTY_LIVING_ROOM         0x30 // Lilycove opening
 #define FLAG_UNUSED_0x031    0x31 // Unused Flag

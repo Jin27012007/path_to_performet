@@ -1,77 +1,11 @@
 LilycoveCity_MapScripts::
 	map_script MAP_SCRIPT_ON_TRANSITION, LilycoveCity_OnTransition
-	map_script MAP_SCRIPT_ON_WARP_INTO_MAP_TABLE, LilycoveCity_OnWarp
 	map_script MAP_SCRIPT_ON_FRAME_TABLE, LilycoveCity_OnFrame
 	.byte 0
 
-LilycoveCity_OnWarp:
-	map_script_2 VAR_OPENING_STATE, OPENING_STATE_COMMERCIAL, Opening_EventScript_HidePlayer
-	.2byte 0
-
 LilycoveCity_OnFrame:
-	map_script_2 VAR_OPENING_STATE, OPENING_STATE_COMMERCIAL, LilycoveCity_EventScript_CommercialCity
 	map_script_2 VAR_OPENING_STATE, OPENING_STATE_ARRIVING, LilycoveCity_EventScript_PortArrival
 	.2byte 0
-
-@ Cena 1 (segunda tomada): Lilycove decorada para a temporada.
-LilycoveCity_EventScript_CommercialCity::
-	lockall
-	playbgm MUS_CONTEST_WINNER, FALSE
-	delay 40
-	msgbox LilycoveCity_Text_CommercialFinal, MSGBOX_DEFAULT
-	closemessage
-	playfanfare MUS_OBTAIN_BADGE
-	message LilycoveCity_Text_SeasonEmblem
-	waitfanfare
-	waitmessage
-	delay 40
-	closemessage
-	@ Cena 2: o registro é preenchido no fim do comercial (sem a tela do professor).
-	msgbox LilycoveCity_Text_FormIntro, MSGBOX_DEFAULT
-LilycoveCity_EventScript_FormGender::
-	message LilycoveCity_Text_FormGender
-	waitmessage
-	dynmultichoice 21, 6, TRUE, 2, 0, DYN_MULTICHOICE_CB_NONE, LilycoveCity_Text_FormHe, LilycoveCity_Text_FormShe
-	special Opening_SetPlayerGender
-	msgbox LilycoveCity_Text_FormName, MSGBOX_DEFAULT
-	closemessage
-	setflag FLAG_OPENING_COMMERCIAL_DONE
-	setvar VAR_OPENING_STATE, OPENING_STATE_CABIN
-	fadescreen FADE_TO_BLACK
-	special Opening_RegisterPlayerName
-	waitstate
-	releaseall
-	end
-
-LilycoveCity_Text_CommercialFinal:
-	.string "LOCUTOR: Temporada Mundial de\n"
-	.string "Concursos Pokémon.\p"
-	.string "O próximo grande nome pode ser você!$"
-
-LilycoveCity_Text_FormIntro:
-	.string "LOCUTOR: As inscrições estão abertas!\p"
-	.string "REGISTRO DE PARTICIPANTE\n"
-	.string "TEMPORADA MUNDIAL DE CONCURSOS\p"
-	.string "Preencha os campos para concluir\n"
-	.string "sua inscrição na temporada.$"
-
-LilycoveCity_Text_FormGender:
-	.string "CAMPO 1 - APRESENTAÇÃO\n"
-	.string "Como você se apresenta?$"
-
-LilycoveCity_Text_FormHe:
-	.string "Ele$"
-
-LilycoveCity_Text_FormShe:
-	.string "Ela$"
-
-LilycoveCity_Text_FormName:
-	.string "CAMPO 2 - NOME\n"
-	.string "Digite o nome do participante.$"
-
-LilycoveCity_Text_SeasonEmblem:
-	.string "{COLOR RED}{SHADOW LIGHT_RED}+ TEMPORADA MUNDIAL DE CONCURSOS +\n"
-	.string "{COLOR BLUE}{SHADOW LIGHT_BLUE}          LILYCOVE · HOENN$"
 
 LilycoveCity_OnTransition:
 	setflag FLAG_VISITED_LILYCOVE_CITY

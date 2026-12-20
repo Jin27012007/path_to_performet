@@ -18,9 +18,8 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 aparece na cabine, depois de ter gênero e nome. O boot vai direto do splash do pret/RHH para
 o título (a intro original do Emerald foi removida).
 
-O comercial em mapa (palco do Centro de Concursos → Lilycove decorada, scripts
-`LilycoveCity_EventScript_CommercialCity` e afins) não é mais usado: o jogo não entra mais no
-estado `OPENING_STATE_COMMERCIAL`. Os scripts continuam no projeto, mas nada os chama.
+O antigo comercial em mapa (palco do Centro de Concursos → Lilycove decorada) foi removido:
+scripts, Pokémon artistas do Centro de Concursos e as flags `0x2D`/`0x2E` (de volta a "unused").
 
 ## Sistema de afinidade
 * `src/affinity.c`: valor interno −100…+100, salvo em `VAR_AFFINITY_FATHER` como

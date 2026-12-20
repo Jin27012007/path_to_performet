@@ -3,8 +3,8 @@
 
 // Values of VAR_OPENING_STATE (ordered: scripts compare with >= / <=)
 #define OPENING_STATE_NONE        0
-#define OPENING_STATE_COMMERCIAL  1  // TV commercial (contest stage, then Lilycove)
-#define OPENING_STATE_CABIN       2  // cabin: commercial ends on the monitor
+#define OPENING_STATE_UNUSED_1    1  // was the map commercial (now the TV intro, src/intro_tv.c)
+#define OPENING_STATE_CABIN       2  // cabin: the TV broadcast ends on the monitor
 #define OPENING_STATE_CABIN_FREE  3  // exploring the cabin
 #define OPENING_STATE_DECK        4  // stepped on deck: crew announcement pending
 #define OPENING_STATE_DECK_FREE   5  // on deck, can talk to the crew to disembark

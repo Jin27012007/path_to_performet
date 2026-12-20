@@ -2347,35 +2347,9 @@ static void Task_NewGameBirchSpeech_ReturnFromNamingScreenShowTextbox(u8 taskId)
 #undef tTimer
 
 // ---------------------------------------------------------------------------
-// Lilycove contest hack: registration form at the end of the season commercial
-// (field scripts). The gender comes from the Ele/Ela menu; the name step opens
-// the naming screen, which goes straight to the boat cabin afterwards.
+// Lilycove contest hack: the registration form is filled in during the TV intro
+// (src/intro_tv.c), which uses this to pick a default name for the chosen gender.
 // ---------------------------------------------------------------------------
-void Opening_SetPlayerGender(void)
-{
-    u8 gender = (gSpecialVar_Result == 1) ? FEMALE : MALE;
-
-    if (gSaveBlock2Ptr->playerGender != gender)
-    {
-        gSaveBlock2Ptr->playerGender = gender;
-        NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
-    }
-}
-
-static void CB2_Opening_AfterNamingScreen(void)
-{
-    if (gSaveBlock2Ptr->playerName[0] == EOS)
-        NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
-    SetWarpDestination(MAP_GROUP(MAP_OPENING_BOAT_CABIN), MAP_NUM(MAP_OPENING_BOAT_CABIN), WARP_ID_NONE, 4, 4);
-    WarpIntoMap();
-    SetMainCallback2(CB2_LoadMap);
-}
-
-void Opening_RegisterPlayerName(void)
-{
-    DoNamingScreen(NAMING_SCREEN_PLAYER, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_Opening_AfterNamingScreen);
-}
-
 void NewGame_SetRandomDefaultPlayerName(void)
 {
     NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
