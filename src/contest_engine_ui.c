@@ -751,7 +751,9 @@ static void DrawMoveMenu(void)
         }
         PrintRight(WIN_MINFO, FONT_NORMAL, sScreen->buffer, 142, 0, sColorWhite);
 
-        if (CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, move))
+        if (move == p->lastMove)
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Repetido: perde metade dos PA!"), 2, 0, sColorPink);
+        else if (CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, move))
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("COMBO! Continua a sequência."), 2, 0, sColorMint);
         else if (CE_GetComboKey(move))
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Pode iniciar um combo."), 2, 0, sColorWhite);
@@ -852,6 +854,11 @@ static void BuildActionMessages(const struct CEActionReport *r)
     s = FormatPA(s, r->paGained);
     s = StringCopy(s, COMPOUND_STRING(" PA!\nGolpe "));
     s = FormatPA(s, r->paMove);
+    if (r->repeatPenalty)
+    {
+        s = StringCopy(s, COMPOUND_STRING(", repetido -"));
+        s = FormatPA(s, r->repeatPenalty);
+    }
     if (r->comboBonus)
     {
         s = StringCopy(s, COMPOUND_STRING(", combo +"));

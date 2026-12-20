@@ -41,6 +41,7 @@ EWRAM_DATA struct ContestEngine *gContestEngine = NULL;
 #define PROV_WORSEN_NERV            20
 #define PROV_COMBO_BONUS            200     // +2 PA, +1 for each earlier link of a chain
 #define PROV_COMBO_CAP              400
+#define PROV_REPEAT_PENALTY         50      // % of the move's PA lost when it repeats the previous one
 #define PROV_STRONG_PA              4       // the bold judge likes PA-base 4+, dislikes 1
 #define PROV_AUDIENCE_MAX           5
 #define PROV_AUDIENCE_BONUS         200     // +2 PA when the audience meter fills
@@ -346,7 +347,7 @@ void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
         score = CE_GetPABase(move) * 100;
         score += sExcitement[ce->category][GetMoveContestCategory(move)] * 60;
         if (move == p->lastMove)
-            score -= 150;
+            score -= 150 + CE_GetPABase(move) * PROV_REPEAT_PENALTY;
         switch (CE_GetAction(ce, who, move))
         {
         case CE_ACT_COMBO:
@@ -604,6 +605,11 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     r->efficiency = mod + condPart;
     pa = r->paBase * 100 * (10000 + mod + condPart) / 10000;
     r->paMove = pa;
+    if (r->repeated)
+    {
+        r->repeatPenalty = pa * PROV_REPEAT_PENALTY / 100;
+        pa -= r->repeatPenalty;
+    }
 
     // 3. combo: a continuation scores it, and a move that is also a starter keeps the chain going
     if (action == CE_ACT_COMBO)

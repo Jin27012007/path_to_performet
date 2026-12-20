@@ -155,6 +155,7 @@ struct CEActionReport
     u8 paBase;
     s16 efficiency;         // total efficiency modifier, 1% = 100
     s32 paMove;             // PA of the move itself after efficiency, 1 PA = 100
+    s32 repeatPenalty;      // PA lost for repeating the previous move
     bool8 slip;             // nervousness made the execution slip
     s32 paGained;           // 1 PA = 100
     s32 comboBonus;
