@@ -134,6 +134,10 @@ struct CEStage
     u8 terrainLeft;
     bool8 surge;                // the terrain came from a Surge ability (its extra effect is on)
     u8 surgeUsed;               // participants that already used their first move of the terrain's type
+    u8 weatherOwner;            // who set them (0xFF = an ability or nobody), for the items that extend them
+    u8 terrainOwner;
+    bool8 weatherExtended;      // an item made them last one more round (and its holder pays the upkeep)
+    bool8 terrainExtended;
     struct CEHazard hazard[CE_HAZARD_COUNT];
 };
 
@@ -181,6 +185,22 @@ struct CEParticipant
     bool8 boosted;                      // acted with a priority bonus this round
     bool8 abShadowed;                   // caught by a Shadow Tag: no initiative bonus next round
     u8 abSnack;                         // "lanche" of the item abilities: 0 none, 1 ready, 2 eaten
+
+    // Held item (its Contest effect only)
+    u16 item;
+    u16 itUsed;                         // IT_USED_*: consumed, once-per-Contest effects spent
+    u8 itRound;                         // IT_ROUND_*: once-per-round effects of this round
+    u8 itCount;                         // what a limited item already gave (Leftovers, Soothe Bell, Rocky Helmet)
+    s8 itNextPA;                        // PA (x1) stored for the next eligible move (Cell Battery, Weakness Policy...)
+    u8 itNextType;                      // type that move must have (NUMBER_OF_MON_TYPES = any)
+    s8 itInitNext;                      // initiative for the next round
+    u8 itChoice;                        // Choice items: category locked by the first move, +1 (0 = none yet)
+    u8 itRepeat;                        // Metronome: consecutive uses of the same move
+    u8 itBuffer;                        // Eviolite: Estabilidade still covered
+    u8 itEjectAfter;                    // Eject Button: performs after this rival next round, +1 (0 = none)
+    bool8 itBlockCond;                  // Red Card: the condition of the current action does not stick
+    bool8 itQuickLast;                  // Quick Claw fired last round
+    bool8 itSlipRound;                  // slipped this round (Soothe Bell)
 
     // choices of the current round (sealed until everybody has chosen)
     u8 moveSlot;
@@ -247,8 +267,10 @@ struct CEActionReport
     bool8 floated;          // Levitate kept it above the hazards
     // abilities that showed up in this action, in order
     s32 abilityPA;
+    s32 itemPA;
     u8 abEventCount;
-    struct CEAbEvent { u8 who; u8 kind; u16 ability; u16 arg; } abEvents[6];
+    // abilities and items that showed up (for an item: ability = the item, arg = CE_ITL_* | rival << 8)
+    struct CEAbEvent { u8 who; u8 kind; u16 ability; u16 arg; } abEvents[8];
 };
 
 enum
@@ -276,7 +298,7 @@ struct ContestEngine
     u8 lastCategoryMask;            // categories shown in the current round (Power Spot)
     bool8 comboThisRound;           // a rival finished a combo this round (Stakeout)
     u8 startEventCount;             // abilities that acted at the start of the Contest, for the screen
-    struct CEAbEvent startEvents[CE_PARTICIPANTS * 2];
+    struct CEAbEvent startEvents[CE_PARTICIPANTS * 3];
     rng_value_t rng;
     struct CEParticipant p[CE_PARTICIPANTS];
     struct CEJudge judges[CE_JUDGES];
@@ -333,6 +355,7 @@ enum
     CE_ABEV_SNACK,      // the "lanche" of the item abilities
     CE_ABEV_LAUGH,      // Klutz
     CE_ABEV_SOFTEN,     // Tinted Lens: the audience did not cool down
+    CE_ABEV_ITEM,       // a held item acted: ability = item, arg = CE_ITL_* | rival << 8
 };
 
 u16 CE_Rand(struct ContestEngine *ce, u16 n);

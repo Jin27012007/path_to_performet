@@ -10,6 +10,8 @@
 #include "bg.h"
 #include "contest.h"
 #include "contest_engine.h"
+#include "contest_engine_items.h"
+#include "item.h"
 #include "decompress.h"
 #include "event_data.h"
 #include "field_screen_effect.h"
@@ -340,6 +342,7 @@ static void LoadPlayerParticipant(struct CEParticipant *p, struct Pokemon *mon)
     p->feat[CONTEST_CATEGORY_TOUGH] = GetMonData(mon, MON_DATA_TOUGH);
     p->nature = GetNature(mon);
     p->ability = GetMonAbility(mon);
+    p->item = GetMonData(mon, MON_DATA_HELD_ITEM);
     // the four trainings are not stored in the save yet: everybody starts at 0
     memset(p->training, 0, sizeof(p->training));
 }
@@ -382,6 +385,7 @@ static void SetupHallContest(void)
         if (i == gContestPlayerMonIndex)
             continue;
         LoadOpponentParticipant(&gContestEngine->p[n], o, GetNatureFromPersonality(o->personality));
+        gContestEngine->p[n].item = CEIt_ChooseRivalItem(gContestEngine, n);
         sScreen->toContest[n++] = i;
     }
 }
@@ -1211,11 +1215,57 @@ static u8 *AppendAbility(u8 *s, u16 ability, u8 who)
     return AppendName(s, who);
 }
 
+// the held items: "<Item> de <nome>!" and what it did
+static const u8 *const sItemLines[CE_ITL_COUNT] =
+{
+    [CE_ITL_NONE]      = COMPOUND_STRING(""),
+    [CE_ITL_PA]        = COMPOUND_STRING("\nBrilhou mais!"),
+    [CE_ITL_FOCO]      = COMPOUND_STRING("\nRecuperou o foco!"),
+    [CE_ITL_ESTAB]     = COMPOUND_STRING("\nFicou mais firme!"),
+    [CE_ITL_CALM]      = COMPOUND_STRING("\nAcalmou-se!"),
+    [CE_ITL_CURE]      = COMPOUND_STRING("\nCondição curada!"),
+    [CE_ITL_FAST]      = COMPOUND_STRING("\nSaiu na frente!"),
+    [CE_ITL_LAST]      = COMPOUND_STRING("\nEsperou a vez!"),
+    [CE_ITL_POP]       = COMPOUND_STRING("\nO balão estourou!"),
+    [CE_ITL_KEPT]      = COMPOUND_STRING("\nManteve o combo!"),
+    [CE_ITL_RETALIATE] = COMPOUND_STRING(" levou o troco!"),
+    [CE_ITL_CHARGE]    = COMPOUND_STRING("\nGuardou energia!"),
+    [CE_ITL_STAGE]     = COMPOUND_STRING("\nO cenário vai durar!"),
+    [CE_ITL_TENSE]     = COMPOUND_STRING(" ficou tenso!"),
+    [CE_ITL_SOFTEN]    = COMPOUND_STRING("\nAmorteceu o golpe!"),
+    [CE_ITL_CUT]       = COMPOUND_STRING("\nCortou o efeito!"),
+    [CE_ITL_FREE]      = COMPOUND_STRING("\nFicou livre!"),
+    [CE_ITL_EAT]       = COMPOUND_STRING("\nComeu a fruta!"),
+    [CE_ITL_REGROW]    = COMPOUND_STRING("\nA fruta brotou de novo!"),
+    [CE_ITL_TIRED]     = COMPOUND_STRING("\nCansou um pouco..."),
+    [CE_ITL_HURT]      = COMPOUND_STRING("\nPerdeu a firmeza..."),
+    [CE_ITL_RECOVER]   = COMPOUND_STRING("\nRetomou o ritmo!"),
+};
+
+static u8 *BuildItemEvent(u8 *s, const struct CEAbEvent *e)
+{
+    u8 line = e->arg & 0xFF, rival = e->arg >> 8;
+    s = StringCopy(s, GetItemName(e->ability));
+    s = StringCopy(s, COMPOUND_STRING(" de "));
+    s = AppendName(s, e->who);
+    s = StringCopy(s, COMPOUND_STRING("!"));
+    if (line == CE_ITL_RETALIATE || line == CE_ITL_TENSE)
+    {
+        s = StringCopy(s, COMPOUND_STRING("\n"));
+        s = AppendName(s, rival);
+    }
+    if (line < CE_ITL_COUNT)
+        s = StringCopy(s, sItemLines[line]);
+    return s;
+}
+
 // one page per ability: "<Ability> de <nome>!" and, when needed, a short second line
 static u8 *BuildAbilityEvent(u8 *s, const struct CEAbEvent *e)
 {
     switch (e->kind)
     {
+    case CE_ABEV_ITEM:
+        return BuildItemEvent(s, e);
     case CE_ABEV_DODGE:
         s = AppendName(s, e->who);
         s = StringCopy(s, COMPOUND_STRING(" se esquivou com "));

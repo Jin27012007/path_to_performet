@@ -13,6 +13,7 @@
 #include "contest_effect.h"
 #include "contest_engine.h"
 #include "contest_engine_abilities.h"
+#include "contest_engine_items.h"
 #include "malloc.h"
 #include "move.h"
 #include "pokemon.h"
@@ -491,6 +492,7 @@ s32 CE_GetStageModifier(const struct ContestEngine *ce, u8 who, u16 move, s16 *w
     if (CE_GetMoveWeather(move) != CE_WEATHER_NONE || CE_GetMoveTerrain(move) != B_TERRAIN_NONE)
         wMove = tMove = 0;
     CEAb_FilterStage(ce, who, move, &wMove, &wMon, &tMove);
+    CEIt_FilterStage(ce, who, move, &wMove, &wMon, &tMove);
     if (weatherMove != NULL)
         *weatherMove = wMove;
     if (weatherMon != NULL)
@@ -532,6 +534,8 @@ static s32 StepOnHazards(struct ContestEngine *ce, struct CEActionReport *r, u8 
             continue;
         hz->pending &= ~(1 << who);
         if (CEAb_IgnoresHazards(ce, who))      // Magic Guard
+            continue;
+        if (CEIt_IgnoresHazard(ce, r, who))    // Heavy-Duty Boots, Air Balloon
             continue;
         switch (h)
         {
@@ -584,7 +588,9 @@ static s32 StepOnHazards(struct ContestEngine *ce, struct CEActionReport *r, u8 
             break;
         }
     }
-    return eff;
+    // Safety Goggles
+    r->hazardLoss = r->hazardLoss * CEIt_HazardFactor(ce, who) / 100;
+    return eff * CEIt_HazardFactor(ce, who) / 100;
 }
 
 // What this move leaves on the stage
@@ -608,14 +614,22 @@ static void ChangeStage(struct ContestEngine *ce, struct CEActionReport *r, u8 w
 
     if (weather != CE_WEATHER_NONE)
     {
-        CE_SetWeather(ce, weather, CE_STAGE_ACTIONS);
+        u8 actions = CEIt_StageActions(ce, r, who, FALSE, weather);     // the rocks, Light Clay
+        CE_SetWeather(ce, weather, actions);
+        st->weatherOwner = who;
+        st->weatherExtended = (actions > CE_STAGE_ACTIONS);
         r->setWeather = weather;
     }
     if (terrain != B_TERRAIN_NONE)
     {
-        CE_SetTerrain(ce, terrain, CE_STAGE_ACTIONS);
+        u8 actions = CEIt_StageActions(ce, r, who, TRUE, terrain);      // Terrain Extender
+        CE_SetTerrain(ce, terrain, actions);
+        st->terrainOwner = who;
+        st->terrainExtended = (actions > CE_STAGE_ACTIONS);
         r->setTerrain = terrain;
     }
+    if (weather != CE_WEATHER_NONE || terrain != B_TERRAIN_NONE)
+        CEIt_StageChanged(ce, r);     // Room Service
     if (hazard != CE_HAZARD_COUNT)
     {
         struct CEHazard *hz = &st->hazard[hazard];
@@ -697,6 +711,7 @@ void CE_Init(struct ContestEngine *ce, u8 category, u8 rank, u32 seed)
     ce->audience = 0;
     ce->usedCount = 0;
     memset(&ce->stage, 0, sizeof(ce->stage));
+    ce->stage.weatherOwner = ce->stage.terrainOwner = 0xFF;
     ce->lastCategoryMask = 0;
     ce->comboThisRound = FALSE;
     ce->startEventCount = 0;
@@ -762,6 +777,7 @@ void CE_Init(struct ContestEngine *ce, u8 category, u8 rank, u32 seed)
 void CE_BeginContest(struct ContestEngine *ce)
 {
     CEAb_ContestStart(ce);
+    CEIt_ContestStart(ce);
 }
 
 // ---------------------------------------------------------------- AI
@@ -788,6 +804,7 @@ void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
         score = CE_GetPABase(move) * 100;
         score += CE_GetPABase(move) * CE_GetStageModifier(ce, who, move, NULL, NULL, NULL) / 100;
         score += CE_GetPABase(move) * CE_GetNatureModifier(ce, who, move) / 100;   // plays to its Nature
+        score += CEIt_AIBonus(ce, who, move);                                       // ... and to its item
         // changing the stage is worth it when the rest of the set takes advantage of it
         if (CE_GetMoveWeather(move) != CE_WEATHER_NONE && CE_GetMoveWeather(move) != ce->stage.weather)
         {
@@ -832,7 +849,7 @@ void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
         // a shaken performer plays safe: the expected slip, then risk aversion under half of the bar
         if (ce->features & CE_FEAT_NERVES)
         {
-            s32 slip = CEAb_SlipChance(ce, who, move, SlipChance(ce, who));
+            s32 slip = CEIt_SlipChance(ce, who, move, CEAb_SlipChance(ce, who, move, SlipChance(ce, who)));
             s32 conf = CE_GetConfidence(ce, who);
             score -= CE_GetPABase(move) * 100 * PROV_SLIP_PENALTY / 10000 * slip / 10000;
             if (conf < PROV_LOW_CONFIDENCE)
@@ -861,11 +878,12 @@ void CE_StartRound(struct ContestEngine *ce)
 {
     u32 i, j;
     CEAb_RoundStart(ce);
+    CEIt_RoundStart(ce);
     for (i = 0; i < CE_PARTICIPANTS; i++)
     {
         struct CEParticipant *p = &ce->p[i];
         s32 init = gSpeciesInfo[p->species].baseSpeed / PROV_INIT_SPEED_DIV;
-        s32 bonus = p->initNext + CEAb_Initiative(ce, i);
+        s32 bonus = p->initNext + CEAb_Initiative(ce, i) + CEIt_Initiative(ce, i);
         if (CE_GetNatureFavored(p->nature) == CE_TEND_RITMO)
             bonus += PROV_INIT_RITMO;
         else if (CE_GetNatureHindered(p->nature) == CE_TEND_RITMO)
@@ -904,6 +922,7 @@ void CE_StartRound(struct ContestEngine *ce)
         }
     }
     CEAb_OrderLast(ce);     // Stall
+    CEIt_OrderLast(ce);     // Lagging Tail, Eject Button
     ce->nextActor = 0;
 }
 
@@ -920,12 +939,15 @@ static void Disturb(struct ContestEngine *ce, struct CEActionReport *r, u8 targe
     hit.points = points;
     hit.factor = hit.focoFactor = hit.estabFactor = 100;
     hit.maxComboLoss = points;
+    hit.focoFlat = hit.estabFlat = 0;
     if (t->shielded && !CEAb_IgnoresShield(ce, r, r->actor, target))
     {
         r->blockedMask |= 1 << target;
         return;
     }
     CEAb_BeforeHit(ce, r, &hit);
+    if (!hit.blocked)
+        CEIt_BeforeHit(ce, r, &hit);
     if (hit.blocked)
     {
         r->blockedMask |= 1 << target;
@@ -942,18 +964,20 @@ static void Disturb(struct ContestEngine *ce, struct CEActionReport *r, u8 targe
     {
         before = t->foco;
         // Concentracao preserves the foco
-        CE_AddFoco(ce, target, -(PROV_FOCO_PER_POINT * points * hit.factor / 100 * hit.focoFactor / 100 * NatureFactor(t, CE_TEND_CONCENTRACAO) / 100));
+        v = PROV_FOCO_PER_POINT * points * hit.factor / 100 * hit.focoFactor / 100 * NatureFactor(t, CE_TEND_CONCENTRACAO) / 100;
+        CE_AddFoco(ce, target, -max(0, v - hit.focoFlat));
         hit.focoLost = before - t->foco;
     }
     if (ce->features & CE_FEAT_NERVES)
     {
         // Estabilidade resists the interruption
         v = PROV_NERV_PER_POINT * points * (200 - t->estab) / 200 * hit.factor / 100 * NatureFactor(t, CE_TEND_ESTABILIDADE) / 100;
-        CE_AddNerv(ce, target, CEAb_NervGain(ce, target, r->actor, r->move, v));
+        CE_AddNerv(ce, target, CEIt_NervGain(ce, r, target, r->move, CEAb_NervGain(ce, target, r->actor, r->move, v)));
         if (!hit.noEstabLoss)
         {
             before = t->estab;
-            CE_AddEstab(ce, target, -(PROV_ESTAB_PER_POINT * points * hit.factor / 100 * hit.estabFactor / 100 * NatureFactor(t, CE_TEND_ESTABILIDADE) / 100));
+            v = PROV_ESTAB_PER_POINT * points * hit.factor / 100 * hit.estabFactor / 100 * NatureFactor(t, CE_TEND_ESTABILIDADE) / 100;
+            CE_AddEstab(ce, target, -CEIt_AbsorbEstab(ce, target, max(0, v - hit.estabFlat)));   // Eviolite
             hit.estabLost = before - t->estab;
         }
     }
@@ -969,6 +993,7 @@ static void Disturb(struct ContestEngine *ce, struct CEActionReport *r, u8 targe
             hit.brokeCombo = TRUE;
         }
     }
+    CEIt_AfterHit(ce, r, &hit);     // first: Focus Sash may keep the combo
     CEAb_AfterHit(ce, r, &hit);
 }
 
@@ -988,7 +1013,7 @@ static void TryCondition(struct ContestEngine *ce, struct CEActionReport *r, u8 
         r->mistyBlocked = TRUE;
         return;
     }
-    if (CEAb_BlocksCondition(ce, r, target, mc->condition))
+    if (CEAb_BlocksCondition(ce, r, target, mc->condition) || CEIt_BlocksCondition(ce, target))   // Red Card
     {
         r->condTarget = target;
         r->condResisted = TRUE;
@@ -1120,6 +1145,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     move = p->moves[p->moveSlot];
     r->move = move;
     cat = GetMoveContestCategory(move);
+    CEIt_ActionStart(ce, r, who);
 
     // 1. the move decides the action: continuing the sequence scores a combo, a starter opens one
     action = CE_GetAction(ce, who, move);
@@ -1147,7 +1173,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     // the stage: the hazards laid by the rivals, then the weather and the terrain
     condPart += StepOnHazards(ce, r, who);
     condPart += CE_GetStageModifier(ce, who, move, &r->weatherMove, &r->weatherMon, &r->terrainMove);
-    if ((ce->features & CE_FEAT_NERVES) && CE_Roll(ce, CEAb_SlipChance(ce, who, move, SlipChance(ce, who))))
+    if ((ce->features & CE_FEAT_NERVES) && CE_Roll(ce, CEIt_SlipChance(ce, who, move, CEAb_SlipChance(ce, who, move, SlipChance(ce, who)))))
     {
         if (CEAb_AvoidSlip(ce, r, who))     // Sturdy
         {
@@ -1158,8 +1184,10 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
             r->slip = TRUE;
             condPart -= PROV_SLIP_PENALTY;
             CE_AddFoco(ce, who, -CEAb_SlipFocoLoss(ce, r, who, PROV_SLIP_FOCO));
+            CEIt_OnSlip(ce, r, who);    // Blunder Policy
         }
     }
+    condPart += CEIt_Efficiency(ce, who);     // Eject Button
     r->efficiency = mod + condPart;
     pa = r->paBase * 100 * (10000 + mod + condPart) / 10000;
     r->paMove = pa;
@@ -1220,6 +1248,8 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         if (audienceUp && ce->audience + audienceUp < PROV_AUDIENCE_MAX)
             ce->audience += audienceUp;
     }
+    // held item: its own cap, +2 PA per action
+    r->itemPA = CEIt_Appeal(ce, r, who);
 
     // 4. audience (Emerald's meter)
     r->audienceDelta = sExcitement[ce->category][cat];
@@ -1242,7 +1272,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         ce->audience--;
     }
 
-    pa += r->comboBonus + r->audienceBonus + r->abilityPA;
+    pa += r->comboBonus + r->audienceBonus + r->abilityPA + r->itemPA;
     pa = max(0, min(1000, pa));
     r->paGained = pa;
     p->pa += pa;
@@ -1273,7 +1303,8 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
             struct CEParticipant *t = &ce->p[ce->order[k]];
             if (t->shielded && !CEAb_IgnoresShield(ce, r, who, ce->order[k]))
                 continue;
-            CE_AddNerv(ce, ce->order[k], CEAb_NervGain(ce, ce->order[k], who, move, PROV_WORSEN_NERV * (200 - t->estab) / 200));
+            CE_AddNerv(ce, ce->order[k], CEIt_NervGain(ce, r, ce->order[k], move,
+                       CEAb_NervGain(ce, ce->order[k], who, move, PROV_WORSEN_NERV * (200 - t->estab) / 200)));
             r->worsen = TRUE;
         }
         break;
@@ -1298,6 +1329,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         if (target == 0xFF && ce->nextActor + 1 < CE_PARTICIPANTS)
             target = ce->order[ce->nextActor + 1];
         TryCondition(ce, r, target);
+        CEIt_AfterCondition(ce, r);     // Lum and the condition Berries
     }
 
     // 7. judges react once each
@@ -1307,6 +1339,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         p->judgeSum[k] += r->judgeReaction[k];
     }
     CEAb_AfterAction(ce, r, who);
+    CEIt_AfterAction(ce, r, who);
 
     // 8. the actor's own conditions: duration counts only its own actions, recovery test after each one
     for (k = 1; k < CE_COND_COUNT; k++)
@@ -1347,6 +1380,7 @@ void CE_EndRound(struct ContestEngine *ce)
     }
     ce->startEventCount = 0;    // the screen shows what the abilities did between rounds
     CEAb_RoundEnd(ce);
+    CEIt_RoundEnd(ce);
     ce->round++;
 }
 

@@ -25,6 +25,8 @@ struct CEHit
     s32 focoLost;
     s32 estabLost;
     bool8 brokeCombo;
+    s32 focoFlat;       // points of the foco loss an item takes away
+    s32 estabFlat;      // ... of the estabilidade loss
 };
 
 void CEAb_ContestStart(struct ContestEngine *ce);

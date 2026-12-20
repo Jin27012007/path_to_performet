@@ -10,8 +10,8 @@
 //   "Preparar" = a move that opens a combo, "Manter/Finalizar" = a move that continues it (COMBO),
 //   "Arriscar" / risky move = a move of PA-base 4 or more, "impacto" = a physical move,
 //   "afinidade" = the type the Pokemon counts as on the stage (weather and terrain bonuses).
-// Contest participants hold no items, so the item abilities are adapted: Gluttony, Harvest, Cheek Pouch and Ripen
-// carry a "lanche" (one recovery at the end of a round, when Estabilidade is low) and change how it works;
+// The item abilities: Gluttony, Harvest, Cheek Pouch and Ripen change how a held Berry works (contest_engine_items.c);
+// without a Berry they carry a "lanche" (one recovery at the end of a round, when Estabilidade is low);
 // Klutz turns its slips into a laugh from the audience. Shadow Tag, Unaware and Illusion are adapted to a
 // stage without target choice. Abilities made for double battles (Symbiosis) keep no Contest effect.
 #include "global.h"
@@ -19,6 +19,7 @@
 #include "contest_effect.h"
 #include "contest_engine.h"
 #include "contest_engine_abilities.h"
+#include "contest_engine_items.h"
 #include "move.h"
 #include "pokemon.h"
 #include "constants/abilities.h"
@@ -216,7 +217,7 @@ bool8 CEAb_WeatherActive(const struct ContestEngine *ce)
 
 bool8 CEAb_IsGrounded(const struct ContestEngine *ce, u8 who)
 {
-    if (Ab(ce, who) == ABILITY_LEVITATE)
+    if (Ab(ce, who) == ABILITY_LEVITATE || CEIt_Floats(ce, who))     // Air Balloon
         return FALSE;
     return !CEAb_MonIsType(ce, who, TYPE_FLYING);
 }
@@ -320,12 +321,16 @@ void CE_SetWeather(struct ContestEngine *ce, u8 weather, u8 actions)
 {
     ce->stage.weather = weather;
     ce->stage.weatherLeft = actions;
+    ce->stage.weatherOwner = 0xFF;
+    ce->stage.weatherExtended = FALSE;
 }
 
 void CE_SetTerrain(struct ContestEngine *ce, u8 terrain, u8 actions)
 {
     ce->stage.terrain = terrain;
     ce->stage.terrainLeft = actions;
+    ce->stage.terrainOwner = 0xFF;
+    ce->stage.terrainExtended = FALSE;
     ce->stage.surge = FALSE;
     ce->stage.surgeUsed = 0;
 }
