@@ -10,9 +10,10 @@
 //   "Preparar" = a move that opens a combo, "Manter/Finalizar" = a move that continues it (COMBO),
 //   "Arriscar" / risky move = a move of PA-base 4 or more, "impacto" = a physical move,
 //   "afinidade" = the type the Pokemon counts as on the stage (weather and terrain bonuses).
-// Abilities that need held items (Gluttony, Harvest, Cheek Pouch, Ripen, Symbiosis; Klutz and the item part
-// of Frisk) have no effect, because Contest participants do not use items. Shadow Tag and Unaware have no
-// effect either: this engine has no target choice and no resistance based on preparation.
+// Contest participants hold no items, so the item abilities are adapted: Gluttony, Harvest, Cheek Pouch and Ripen
+// carry a "lanche" (one recovery at the end of a round, when Estabilidade is low) and change how it works;
+// Klutz turns its slips into a laugh from the audience. Shadow Tag, Unaware and Illusion are adapted to a
+// stage without target choice. Abilities made for double battles (Symbiosis) keep no Contest effect.
 #include "global.h"
 #include "contest.h"
 #include "contest_effect.h"
@@ -42,6 +43,9 @@
 #define FLAG_MAGNET     (1 << 0)
 #define FLAG_BOND       (1 << 1)
 #define FLAG_COMPACT    (1 << 2)
+#define FLAG_TINTED     (1 << 3)
+
+#define SNACK_ESTAB     10      // the "lanche" of the item abilities
 
 static u16 Ab(const struct ContestEngine *ce, u8 who)
 {
@@ -329,7 +333,8 @@ void CE_SetTerrain(struct ContestEngine *ce, u8 terrain, u8 actions)
 static bool8 IgnoresIntimidate(u16 ability)
 {
     return ability == ABILITY_CLEAR_BODY || ability == ABILITY_WHITE_SMOKE || ability == ABILITY_OBLIVIOUS
-        || ability == ABILITY_OWN_TEMPO || ability == ABILITY_INNER_FOCUS || ability == ABILITY_SCRAPPY;
+        || ability == ABILITY_OWN_TEMPO || ability == ABILITY_INNER_FOCUS || ability == ABILITY_SCRAPPY
+        || ability == ABILITY_UNAWARE;
 }
 
 void CEAb_ContestStart(struct ContestEngine *ce)
@@ -482,6 +487,12 @@ void CEAb_ContestStart(struct ContestEngine *ce)
         case ABILITY_CURIOUS_MEDICINE:
             CE_AddNerv(ce, who, -10);
             break;
+        case ABILITY_GLUTTONY:
+        case ABILITY_HARVEST:
+        case ABILITY_CHEEK_POUCH:
+        case ABILITY_RIPEN:
+            p->abSnack = 1;
+            break;
         }
     }
 }
@@ -559,6 +570,14 @@ void CEAb_RoundStart(struct ContestEngine *ce)
             if (CE_Roll(ce, 2000))
                 p->abInitNext += 15;
             break;
+        case ABILITY_RUN_AWAY:      // escapes what slows it or blocks its combo, once
+            if ((p->cond[CE_COND_HESITACAO].level || p->cond[CE_COND_RIGIDEZ].level || p->cond[CE_COND_DESORIENTACAO].level)
+             && OncePerContest(ce, i))
+            {
+                p->cond[CE_COND_HESITACAO].level = p->cond[CE_COND_RIGIDEZ].level = p->cond[CE_COND_DESORIENTACAO].level = 0;
+                CE_AddFoco(ce, i, 5);
+            }
+            break;
         }
     }
 }
@@ -627,6 +646,13 @@ s32 CEAb_Initiative(struct ContestEngine *ce, u8 who)
         if (!CE_IsOfType(p->species, GetMoveType(move)) && OncePerContest(ce, who))
             bonus += 5;
         break;
+    }
+    // caught in a Shadow Tag: no initiative bonus this round
+    if (p->abShadowed)
+    {
+        p->abShadowed = FALSE;
+        if (bonus + p->initNext > 0)
+            bonus = -p->initNext;
     }
     if (bonus > 0)
         p->boosted = TRUE;
@@ -701,8 +727,27 @@ s32 CEAb_SlipFocoLoss(struct ContestEngine *ce, struct CEActionReport *r, u8 who
         if (CE_Roll(ce, 3000) && OncePerContest(ce, who))
             CE_AddFoco(ce, who, 5);
         break;
+    case ABILITY_KLUTZ:     // the audience laughs with it: no foco lost
+        loss = 0;
+        if (OncePerRound(ce, who, ROUND_REACT))
+        {
+            if (ce->audience < 4)
+                ce->audience++;
+            Event(ce, r, who, ABILITY_KLUTZ, CE_ABEV_LAUGH, 0);
+        }
+        break;
     }
     return max(0, loss);
+}
+
+// Tinted Lens: a move out of the theme loses only half of the audience penalty (every other one)
+bool8 CEAb_SoftensThemePenalty(struct ContestEngine *ce, u8 who)
+{
+    struct CEParticipant *p = &ce->p[who];
+    if (Ab(ce, who) != ABILITY_TINTED_LENS)
+        return FALSE;
+    p->abCounter ^= FLAG_TINTED;
+    return (p->abCounter & FLAG_TINTED) != 0;
 }
 
 bool8 CEAb_IgnoresRepeat(const struct ContestEngine *ce, u8 who)
@@ -1149,7 +1194,16 @@ void CEAb_BeforeHit(struct ContestEngine *ce, struct CEActionReport *r, struct C
         if (IsDisplacing(move))
             hit->keepCombo = TRUE;
         break;
+    case ABILITY_ILLUSION:      // the first interference hits the illusion, at half strength
+        if (OncePerContest(ce, hit->target))
+        {
+            hit->factor /= 2;
+            Event(ce, r, hit->target, ab, CE_ABEV_ILLUSION, 0);
+        }
+        break;
     }
+    if (atkAb == ABILITY_SHADOW_TAG)
+        dodge = 0;      // nobody slips out of its shadow
     if (!hit->blocked && dodge > 0 && OncePerRound(ce, hit->target, ROUND_DEFENCE) && CE_Roll(ce, dodge))
         Block(ce, r, hit, ab, CE_ABEV_DODGE);
 }
@@ -1179,18 +1233,21 @@ void CEAb_AfterHit(struct ContestEngine *ce, struct CEActionReport *r, struct CE
     u16 move = hit->move;
     u8 type = GetMoveType(move);
     bool8 shown = TRUE;
+    u8 kind = CE_ABEV_PLAIN;
     u32 i;
 
     t->roundHitBy |= 1 << hit->attacker;
     switch (ab)
     {
     case ABILITY_STATIC:
+        kind = CE_ABEV_RETALIATE;
         if (RetaliationAllowed(ce, hit) && CE_Roll(ce, 2000) && OncePerRound(ce, hit->target, ROUND_HIT))
             a->abInitNext -= 5;
         else
             shown = FALSE;
         break;
     case ABILITY_ROUGH_SKIN:
+        kind = CE_ABEV_RETALIATE;
         if (RetaliationAllowed(ce, hit) && OncePerRound(ce, hit->target, ROUND_HIT))
             CE_AddFoco(ce, hit->attacker, -5);
         else
@@ -1199,6 +1256,7 @@ void CEAb_AfterHit(struct ContestEngine *ce, struct CEActionReport *r, struct CE
     case ABILITY_IRON_BARBS:
     case ABILITY_GOOEY:
     case ABILITY_TANGLING_HAIR:
+        kind = CE_ABEV_RETALIATE;
         if (RetaliationAllowed(ce, hit) && OncePerRound(ce, hit->target, ROUND_HIT))
             a->abInitNext -= 5;
         else
@@ -1206,12 +1264,14 @@ void CEAb_AfterHit(struct ContestEngine *ce, struct CEActionReport *r, struct CE
         break;
     case ABILITY_EFFECT_SPORE:
     case ABILITY_FLAME_BODY:
+        kind = CE_ABEV_RETALIATE;
         if (RetaliationAllowed(ce, hit) && CE_Roll(ce, 2000) && OncePerRound(ce, hit->target, ROUND_HIT))
             CE_AddNerv(ce, hit->attacker, 5);
         else
             shown = FALSE;
         break;
     case ABILITY_POISON_POINT:
+        kind = CE_ABEV_RETALIATE;
         if (RetaliationAllowed(ce, hit) && CE_Roll(ce, 2000) && OncePerRound(ce, hit->target, ROUND_HIT))
             TryLightCondition(ce, r, hit->attacker);
         else
@@ -1397,6 +1457,21 @@ void CEAb_AfterHit(struct ContestEngine *ce, struct CEActionReport *r, struct CE
         t->abAffinity = type;
         t->abTimer = 2;
         break;
+    case ABILITY_AFTERMATH:     // the audience still reacts to the broken combo
+        if (hit->brokeCombo && OncePerContest(ce, hit->target))
+        {
+            if (ce->audience < 4)
+                ce->audience++;
+        }
+        else
+        {
+            shown = FALSE;
+        }
+        break;
+    case ABILITY_SHADOW_TAG:    // the rival is caught: no initiative bonus next round
+        a->abShadowed = TRUE;
+        kind = CE_ABEV_RETALIATE;
+        break;
     case ABILITY_EARLY_BIRD:
     case ABILITY_INNER_FOCUS:
         shown = FALSE;      // resolved with the foco loss and at the end of the round
@@ -1406,7 +1481,7 @@ void CEAb_AfterHit(struct ContestEngine *ce, struct CEActionReport *r, struct CE
         break;
     }
     if (shown)
-        Event(ce, r, hit->target, ab, CE_ABEV_PLAIN, 0);
+        Event(ce, r, hit->target, ab, kind, hit->attacker);
 
     shown = TRUE;
     switch (atkAb)
@@ -1466,6 +1541,9 @@ s32 CEAb_NervGain(struct ContestEngine *ce, u8 target, u8 attacker, u16 move, s3
         break;
     case ABILITY_COMATOSE:
         nerv = 0;
+        break;
+    case ABILITY_UNAWARE:       // ignores up to 10 of the rival's pressure
+        nerv -= 10;
         break;
     }
     if (ce->stage.surge && ce->stage.terrain == B_TERRAIN_MISTY)
@@ -1721,6 +1799,35 @@ void CEAb_RoundEnd(struct ContestEngine *ce)
                 p->abAffinity = 0xFF;
             break;
         }
+        // the "lanche" of the item abilities: one recovery when Estabilidade is low
+        if (p->abSnack == 1 && p->estab <= ((ab == ABILITY_GLUTTONY) ? 60 : 50))
+        {
+            switch (ab)
+            {
+            case ABILITY_GLUTTONY:      // eats early, +50%
+                CE_AddEstab(ce, i, SNACK_ESTAB * 3 / 2);
+                break;
+            case ABILITY_RIPEN:         // double
+                CE_AddEstab(ce, i, SNACK_ESTAB * 2);
+                break;
+            case ABILITY_CHEEK_POUCH:   // +10 more
+                CE_AddEstab(ce, i, SNACK_ESTAB + 10);
+                break;
+            default:
+                CE_AddEstab(ce, i, SNACK_ESTAB);
+                break;
+            }
+            p->abSnack = 2;
+            Event(ce, NULL, i, ab, CE_ABEV_SNACK, 0);
+        }
+        // Harvest: 30% to grow it back (always in the sun), once
+        else if (p->abSnack == 2 && ab == ABILITY_HARVEST && !p->abUsedContest
+              && ((weather && ce->stage.weather == CE_WEATHER_SUN) || CE_Roll(ce, 3000)))
+        {
+            p->abUsedContest = TRUE;
+            p->abSnack = 1;
+        }
+
         // the Grassy Surge field calms everybody
         if (ce->stage.surge && ce->stage.terrain == B_TERRAIN_GRASSY)
             CE_AddEstab(ce, i, 5);

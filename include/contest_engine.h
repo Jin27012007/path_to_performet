@@ -179,6 +179,8 @@ struct CEParticipant
     u8 abImposterFeat[CONTEST_CATEGORIES_COUNT];    // Imposter: own profile, restored later
     u8 roundHitBy;                      // participants that interfered with this one this round
     bool8 boosted;                      // acted with a priority bonus this round
+    bool8 abShadowed;                   // caught by a Shadow Tag: no initiative bonus next round
+    u8 abSnack;                         // "lanche" of the item abilities: 0 none, 1 ready, 2 eaten
 
     // choices of the current round (sealed until everybody has chosen)
     u8 moveSlot;
@@ -242,6 +244,7 @@ struct CEActionReport
     bool8 mistyBlocked;     // Misty Terrain stopped a condition
     bool8 comboIntact;      // the combo it continued had not been touched by interference
     bool8 slipAvoided;
+    bool8 floated;          // Levitate kept it above the hazards
     // abilities that showed up in this action, in order
     s32 abilityPA;
     u8 abEventCount;
@@ -321,6 +324,11 @@ enum
     CE_ABEV_REDIRECT,   // drew the interference to itself
     CE_ABEV_STEADY,     // a slip was avoided
     CE_ABEV_REPEAT,     // Dancer
+    CE_ABEV_RETALIATE,  // arg = the rival that got it back
+    CE_ABEV_FLOAT,      // Levitate over a hazard
+    CE_ABEV_ILLUSION,   // the illusion took the hit
+    CE_ABEV_SNACK,      // the "lanche" of the item abilities
+    CE_ABEV_LAUGH,      // Klutz
 };
 
 u16 CE_Rand(struct ContestEngine *ce, u16 n);

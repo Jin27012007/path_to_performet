@@ -464,13 +464,21 @@ static s32 StepOnHazards(struct ContestEngine *ce, struct CEActionReport *r, u8 
             break;
         case CE_HAZARD_SPIKES:
             if (!IsGrounded(who))
+            {
+                if (CE_GetAbility(ce, who) == ABILITY_LEVITATE && !MonIsType(who, TYPE_FLYING))
+                    r->floated = TRUE;
                 break;
+            }
             eff -= PROV_HAZARD_LAYER * hz->layers;
             r->hazardHits |= 1 << h;
             break;
         case CE_HAZARD_TOXIC:
             if (!IsGrounded(who) || MonIsType(who, TYPE_STEEL))
+            {
+                if (CE_GetAbility(ce, who) == ABILITY_LEVITATE && !MonIsType(who, TYPE_FLYING))
+                    r->floated = TRUE;
                 break;
+            }
             if (MonIsType(who, TYPE_POISON))
             {
                 hz->pending = 0;        // a Poison performer absorbs them, as in battle
@@ -488,7 +496,11 @@ static s32 StepOnHazards(struct ContestEngine *ce, struct CEActionReport *r, u8 
             break;
         case CE_HAZARD_WEB:
             if (!IsGrounded(who))
+            {
+                if (CE_GetAbility(ce, who) == ABILITY_LEVITATE && !MonIsType(who, TYPE_FLYING))
+                    r->floated = TRUE;
                 break;
+            }
             eff -= PROV_WEB_PENALTY;
             p->initNext -= PROV_WEB_INITIATIVE;
             r->hazardHits |= 1 << h;
@@ -629,6 +641,8 @@ void CE_Init(struct ContestEngine *ce, u8 category, u8 rank, u32 seed)
         p->abNextPA = p->abInitNext = 0;
         p->abAffinity = p->abDisabledMove = 0xFF;
         p->roundHitBy = 0;
+        p->abShadowed = FALSE;
+        p->abSnack = 0;
         ce->tieBreak[i] = i;
     }
     // deterministic tie-break order for this Contest
@@ -1110,6 +1124,10 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
             ce->audience = 0;
         }
     }
+    else if (r->audienceDelta < 0 && CEAb_SoftensThemePenalty(ce, who))
+    {
+        r->audienceDelta = 0;   // Tinted Lens
+    }
     else if (r->audienceDelta < 0 && ce->audience > 0)
     {
         ce->audience--;
@@ -1218,6 +1236,7 @@ void CE_EndRound(struct ContestEngine *ce)
         p->foco = min(100, p->foco + PROV_ROUND_FOCO_REGEN);
         p->shielded = FALSE;
     }
+    ce->startEventCount = 0;    // the screen shows what the abilities did between rounds
     CEAb_RoundEnd(ce);
     ce->round++;
 }

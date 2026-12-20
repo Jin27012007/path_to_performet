@@ -1210,6 +1210,9 @@ static u8 *BuildAbilityEvent(u8 *s, const struct CEAbEvent *e)
     case CE_ABEV_REPEAT:
         s = AppendName(s, e->who);
         return StringCopy(s, COMPOUND_STRING(" dançou junto!"));
+    case CE_ABEV_LAUGH:
+        s = AppendName(s, e->who);
+        return StringCopy(s, COMPOUND_STRING(" tropeçou...\nA plateia riu junto!"));
     }
     s = AppendAbility(s, e->ability, e->who);
     s = StringCopy(s, COMPOUND_STRING("!"));
@@ -1222,6 +1225,13 @@ static u8 *BuildAbilityEvent(u8 *s, const struct CEAbEvent *e)
     case CE_ABEV_CURE:     return StringCopy(s, COMPOUND_STRING("\nCondição curada!"));
     case CE_ABEV_REDIRECT: return StringCopy(s, COMPOUND_STRING("\nAtraiu o golpe!"));
     case CE_ABEV_STEADY:   return StringCopy(s, COMPOUND_STRING("\nEvitou o erro!"));
+    case CE_ABEV_ILLUSION: return StringCopy(s, COMPOUND_STRING("\nEra só uma ilusão!"));
+    case CE_ABEV_SNACK:    return StringCopy(s, COMPOUND_STRING("\nUm lanche e recuperou-se!"));
+    case CE_ABEV_FLOAT:    return StringCopy(s, COMPOUND_STRING("\nPassou flutuando!"));
+    case CE_ABEV_RETALIATE:
+        s = StringCopy(s, COMPOUND_STRING("\n"));
+        s = AppendName(s, e->arg);
+        return StringCopy(s, COMPOUND_STRING(" levou o troco!"));
     case CE_ABEV_FOREWARN:
         s = StringCopy(s, COMPOUND_STRING("\nPreviu "));
         s = StringCopy(s, GetMoveName(e->arg));
@@ -1260,6 +1270,15 @@ static void BuildHazardMessage(const struct CEActionReport *r)
         else
             s = StringCopy(s, COMPOUND_STRING(" E"));
         s = StringCopy(s, sHazardHit[h]);
+    }
+    if (r->floated)
+    {
+        if (s != b)
+            *s++ = CHAR_SPACE;
+        s = StringCopy(s, CE_GetAbilityName(ABILITY_LEVITATE));
+        s = StringCopy(s, COMPOUND_STRING(" de "));
+        s = AppendName(s, r->actor);
+        s = StringCopy(s, COMPOUND_STRING("!\nPassou flutuando!"));
     }
     if (r->hazardAbsorbed)
     {
@@ -1790,6 +1809,13 @@ static void Task_ContestEngine(u8 taskId)
             StringCopy(gStringVar1, ce->p[ce->ranking[0]].nickname);
             ShowMessage(COMPOUND_STRING("{STR_VAR_1} venceu o Concurso!\nPA + avaliação dos jurados."));
             sScreen->state = ST_RESULTS_WAIT;
+        }
+        else if (ce->startEventCount)
+        {
+            sScreen->msgCount = 0;
+            sScreen->msgIndex = 0;
+            AddAbilityMessages(ce->startEvents, ce->startEventCount);
+            sScreen->state = ST_START_ABILITIES;
         }
         else
         {
