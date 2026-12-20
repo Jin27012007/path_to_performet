@@ -26,10 +26,19 @@ LilycoveCity_EventScript_CommercialCity::
 	waitmessage
 	delay 40
 	closemessage
-	fadescreen FADE_TO_BLACK
+	@ Cena 2: o registro é preenchido no fim do comercial (sem a tela do professor).
+	msgbox LilycoveCity_Text_FormIntro, MSGBOX_DEFAULT
+LilycoveCity_EventScript_FormGender::
+	message LilycoveCity_Text_FormGender
+	waitmessage
+	dynmultichoice 21, 6, TRUE, 2, 0, DYN_MULTICHOICE_CB_NONE, LilycoveCity_Text_FormHe, LilycoveCity_Text_FormShe
+	special Opening_SetPlayerGender
+	msgbox LilycoveCity_Text_FormName, MSGBOX_DEFAULT
+	closemessage
 	setflag FLAG_OPENING_COMMERCIAL_DONE
 	setvar VAR_OPENING_STATE, OPENING_STATE_CABIN
-	warpsilent MAP_OPENING_BOAT_CABIN, 4, 4
+	fadescreen FADE_TO_BLACK
+	special Opening_RegisterPlayerName
 	waitstate
 	releaseall
 	end
@@ -38,6 +47,27 @@ LilycoveCity_Text_CommercialFinal:
 	.string "LOCUTOR: Temporada Mundial de\n"
 	.string "Concursos Pokémon.\p"
 	.string "O próximo grande nome pode ser você!$"
+
+LilycoveCity_Text_FormIntro:
+	.string "LOCUTOR: As inscrições estão abertas!\p"
+	.string "REGISTRO DE PARTICIPANTE\n"
+	.string "TEMPORADA MUNDIAL DE CONCURSOS\p"
+	.string "Preencha os campos para concluir\n"
+	.string "sua inscrição na temporada.$"
+
+LilycoveCity_Text_FormGender:
+	.string "CAMPO 1 - APRESENTAÇÃO\n"
+	.string "Como você se apresenta?$"
+
+LilycoveCity_Text_FormHe:
+	.string "Ele$"
+
+LilycoveCity_Text_FormShe:
+	.string "Ela$"
+
+LilycoveCity_Text_FormName:
+	.string "CAMPO 2 - NOME\n"
+	.string "Digite o nome do participante.$"
 
 LilycoveCity_Text_SeasonEmblem:
 	.string "{COLOR RED}{SHADOW LIGHT_RED}+ TEMPORADA MUNDIAL DE CONCURSOS +\n"

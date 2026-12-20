@@ -1094,9 +1094,17 @@ static void Task_HandleMainMenuAPressed(u8 taskId)
                 return;
             }
 
+            // Lilycove contest hack: no Professor screen. The game opens straight on the
+            // World Contest Season commercial and the registration form (gender and name)
+            // is filled in at its end, on the field (LilycoveCity_EventScript_CommercialCity).
             gPlttBufferUnfaded[0] = RGB_BLACK;
             gPlttBufferFaded[0] = RGB_BLACK;
-            gTasks[taskId].func = Task_NewGameBirchSpeech_Init;
+            gSaveBlock2Ptr->playerGender = MALE;
+            NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
+            FreeAllWindowBuffers();
+            ResetAllPicSprites();
+            SetMainCallback2(CB2_NewGame);
+            DestroyTask(taskId);
             break;
         case ACTION_CONTINUE:
             gPlttBufferUnfaded[0] = RGB_BLACK;
@@ -1299,7 +1307,7 @@ static void HighlightSelectedMainMenuItem(enum PartyMenuType menuType, u8 select
 #define tBrendanSpriteId data[10]
 #define tMaySpriteId data[11]
 
-static void Task_NewGameBirchSpeech_Init(u8 taskId)
+UNUSED static void Task_NewGameBirchSpeech_Init(u8 taskId)
 {
     SetGpuReg(REG_OFFSET_DISPCNT, 0);
     SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
@@ -2335,3 +2343,33 @@ static void Task_NewGameBirchSpeech_ReturnFromNamingScreenShowTextbox(u8 taskId)
 }
 
 #undef tTimer
+
+// ---------------------------------------------------------------------------
+// Lilycove contest hack: registration form at the end of the season commercial
+// (field scripts). The gender comes from the Ele/Ela menu; the name step opens
+// the naming screen, which goes straight to the boat cabin afterwards.
+// ---------------------------------------------------------------------------
+void Opening_SetPlayerGender(void)
+{
+    u8 gender = (gSpecialVar_Result == 1) ? FEMALE : MALE;
+
+    if (gSaveBlock2Ptr->playerGender != gender)
+    {
+        gSaveBlock2Ptr->playerGender = gender;
+        NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
+    }
+}
+
+static void CB2_Opening_AfterNamingScreen(void)
+{
+    if (gSaveBlock2Ptr->playerName[0] == EOS)
+        NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
+    SetWarpDestination(MAP_GROUP(MAP_OPENING_BOAT_CABIN), MAP_NUM(MAP_OPENING_BOAT_CABIN), WARP_ID_NONE, 4, 4);
+    WarpIntoMap();
+    SetMainCallback2(CB2_LoadMap);
+}
+
+void Opening_RegisterPlayerName(void)
+{
+    DoNamingScreen(NAMING_SCREEN_PLAYER, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_Opening_AfterNamingScreen);
+}

@@ -642,3 +642,5 @@ gSpecials::
 	def_special AffinityHideBar
 	def_special AffinityAdd
 	def_special AffinityGet
+	def_special Opening_SetPlayerGender
+	def_special Opening_RegisterPlayerName

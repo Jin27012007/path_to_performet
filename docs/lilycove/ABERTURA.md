@@ -4,9 +4,9 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 
 | Cena do roteiro | Onde está | Observações |
 |---|---|---|
-| 2 · Registro (gênero/nome) | `src/main_menu.c`, `data/text/birch_speech.inc` | Substitui a fala do Prof. Birch. Campo "Apresentação" (Ele/Ela) controla o sprite e os pronomes. Termina com "Inscrição recebida…" e o selo **INSCRIÇÃO CONCLUÍDA**. |
-| 1 · Comercial | `LilycoveCity_ContestHall/scripts.inc`, `LilycoveCity/scripts.inc` | Tomada 1: palco do Centro de Concursos (MC, jurado, coordenadores, Skitty/Azurill/Pikachu se apresentando). Tomada 2: Lilycove decorada. Termina com o emblema da temporada. O jogador fica invisível. |
-| 3 · Cabine | `data/maps/OpeningBoat_Cabin` | O comercial "termina" no monitor da cabine. Mala, foto, papéis, celular, monitor e janela com os monólogos opcionais. Nada altera afinidade. |
+| 1 · Comercial | `LilycoveCity_ContestHall/scripts.inc`, `LilycoveCity/scripts.inc` | O Novo Jogo abre direto no comercial (sem a tela do Prof. Birch). Tomada 1: palco do Centro de Concursos. Tomada 2: Lilycove decorada, terminando com o emblema da temporada. O jogador fica invisível. |
+| 2 · Registro (gênero/nome) | fim de `LilycoveCity_EventScript_CommercialCity`, specials `Opening_SetPlayerGender` / `Opening_RegisterPlayerName` (`src/main_menu.c`) | "As inscrições estão abertas!": Campo 1 "Apresentação" (Ele/Ela) e Campo 2 "Nome" (tela de nome do jogo), sobre a última tomada do comercial. Da tela de nome o jogo segue direto para a cabine. |
+| 3 · Cabine | `data/maps/OpeningBoat_Cabin` | O comercial "termina" no monitor da cabine; o celular vibra com "Inscrição recebida" e o selo **INSCRIÇÃO CONCLUÍDA**. Mala, foto, papéis, celular, monitor e janela com os monólogos opcionais. Nada altera afinidade. |
 | 4 · Convés | `data/maps/OpeningBoat_Deck` | Aviso do tripulante ao entrar; passageiros opcionais; amurada. Falar com o tripulante → desembarque curto. |
 | 5 · Porto | `LilycoveCity/scripts.inc` (`PortArrival`) | Pai no cais; 3 escolhas (viagem, bagagem, inscrição) com os Δ do roteiro. |
 | 6 · Caminhada | idem | "Puxar conversa / Ficar em silêncio" + 3 perguntas. |
@@ -14,10 +14,8 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 8 · Quarto | `data/maps/LilycoveCity_House4_Room` | Quarto simples; uma interação com a mala organiza tudo (fade). O pai sai nesse momento. |
 | 9 · Bilhete | `LilycoveCity_House4/scripts.inc` | Sala vazia, bilhete sobre a mesa, monólogo e **OBJETIVO**. A saída fica bloqueada até guardar as malas e ler o bilhete. Depois o pai fica na praia, perto dos barcos. |
 
-**Ordem adotada:** Registro → Comercial → Cabine. O roteiro pede que o comercial
-termine "revelando o monitor no salão do barco" e que o registro "transicione para a
-cabine". Colocar o registro primeiro (como em qualquer Novo Jogo) permite cumprir as
-duas coisas sem mostrar o protagonista antes de ele ter gênero e nome.
+**Ordem adotada:** Comercial → Registro → Cabine, como no roteiro. O protagonista só
+aparece na cabine, depois de ter gênero e nome; durante o comercial ele fica invisível.
 
 ## Sistema de afinidade
 * `src/affinity.c`: valor interno −100…+100, salvo em `VAR_AFFINITY_FATHER` como
@@ -62,6 +60,4 @@ Veja `dev_scripts/headless/README.md`.
 ## Ainda não implementado
 * Cenas 10–11 (atendente do Safari e interface de adoção), que dependem do catálogo de
   adoção.
-* Interface visual de "formulário digital" própria (hoje usa o fundo da apresentação
-  original com textos de formulário).
 * Ilustração do "mapa gráfico" de participantes chegando de várias regiões no comercial.

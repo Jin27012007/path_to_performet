@@ -26,6 +26,9 @@ OpeningBoat_Cabin_EventScript_CommercialEnds::
 	setvar VAR_OPENING_STATE, OPENING_STATE_CABIN_FREE
 	delay 30
 	msgbox OpeningBoat_Cabin_Text_CommercialEnds, MSGBOX_DEFAULT
+	playse SE_EXP_MAX
+	msgbox OpeningBoat_Cabin_Text_FormReceived, MSGBOX_DEFAULT
+	msgbox OpeningBoat_Cabin_Text_CommercialEnds2, MSGBOX_DEFAULT
 	closemessage
 	fadedefaultbgm
 	releaseall
@@ -71,6 +74,18 @@ OpeningBoat_Cabin_Text_CommercialEnds:
 	.string "O comercial termina com o emblema\n"
 	.string "da temporada, no pequeno monitor\l"
 	.string "da cabine.\p"
+	.string "Seu celular vibra em cima da mesa.$"
+
+OpeningBoat_Cabin_Text_FormReceived:
+	.string "Participante: {PLAYER}.\n"
+	.string "Inscrição recebida.\p"
+	.string "Apresente-se ao Centro de Concursos\n"
+	.string "de Lilycove para confirmar sua\l"
+	.string "participação e receber as\l"
+	.string "orientações da temporada.\p"
+	.string "{COLOR GREEN}{SHADOW LIGHT_GREEN}+ INSCRIÇÃO CONCLUÍDA +$"
+
+OpeningBoat_Cabin_Text_CommercialEnds2:
 	.string "Você está perto da bagagem.\n"
 	.string "O barco balança devagar.$"
 
