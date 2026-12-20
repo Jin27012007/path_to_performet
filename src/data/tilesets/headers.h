@@ -483,6 +483,17 @@ const struct Tileset gTileset_Contest =
     .callback = NULL,
 };
 
+const struct Tileset gTileset_ContestStage =
+{
+    .isCompressed = TRUE,
+    .isSecondary = TRUE,
+    .tiles = gTilesetTiles_ContestStage,
+    .palettes = gTilesetPalettes_ContestStage,
+    .metatiles = gMetatiles_ContestStage,
+    .metatileAttributes = gMetatileAttributes_ContestStage,
+    .callback = NULL,
+};
+
 const struct Tileset gTileset_LilycoveMuseum =
 {
     .isCompressed = TRUE,

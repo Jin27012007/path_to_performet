@@ -110,6 +110,8 @@ const u16 gMetatileAttributes_InsideOfTruck[] = INCBIN_U16("data/tilesets/second
 
 const u16 gMetatiles_Contest[] = INCBIN_U16("data/tilesets/secondary/contest/metatiles.bin");
 const u16 gMetatileAttributes_Contest[] = INCBIN_U16("data/tilesets/secondary/contest/metatile_attributes.bin");
+const u16 gMetatiles_ContestStage[] = INCBIN_U16("data/tilesets/secondary/contest_stage/metatiles.bin");
+const u16 gMetatileAttributes_ContestStage[] = INCBIN_U16("data/tilesets/secondary/contest_stage/metatile_attributes.bin");
 
 const u16 gMetatiles_LilycoveMuseum[] = INCBIN_U16("data/tilesets/secondary/lilycove_museum/metatiles.bin");
 const u16 gMetatileAttributes_LilycoveMuseum[] = INCBIN_U16("data/tilesets/secondary/lilycove_museum/metatile_attributes.bin");
