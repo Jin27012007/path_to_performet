@@ -46,7 +46,11 @@ GROUPS = [
     'boy_3 man_4 expert_m expert_f maniac psychic_m reporter_f reporter_m hex_maniac artist',
     'girl_1 girl_3 man_3 woman_3 woman_5 pokefan_m pokefan_f twin fisherman',
 ]
-JUDGE_NPCS = [('lass', 2), ('old_man', 2), ('man_5', 3)]   # Lis, Otavio, Teo
+JUDGE_NPCS = [('lass', 2), ('old_man', 2), ('reporter_m', 2)]   # Lis, Otavio, Teo
+# The judges and their table share one BG palette: the judges all come from NPC group 2 and the table is
+# painted with that group's own colours (white cloth, grey shading, pink skirt), so these colours are kept.
+JUDGE_GROUP = 2
+FORCE_KEEP = {2: [1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14, 15]}
 CROWD_ROWS = (10, 26)      # the part of the back frame a seated person shows (head and shoulders)
 JUDGE_ROWS = (10, 32)
 NPC_COLOURS = 12           # per group, with 3 tier colours: one 15-colour BG palette
@@ -71,7 +75,7 @@ def _groups():
         for c in back + side + list(jcrops.values()):
             for v in c.get_flattened_data(): use[v] += 1
         used = [i for i in range(1, 16) if use[i]]
-        keep = sorted(used, key=lambda i: -use[i])[:NPC_COLOURS]
+        keep = FORCE_KEEP.get(g) or sorted(used, key=lambda i: -use[i])[:NPC_COLOURS]
         remap = {i: (i if i in keep else min(keep, key=lambda k: sum((x - y) ** 2 for x, y in zip(col[i], col[k])))) for i in range(1, 16)}
         def rgba(c):
             o = Image.new('RGBA', c.size, (0, 0, 0, 0)); po = o.load(); pc = c.load()
@@ -80,7 +84,7 @@ def _groups():
                     if pc[x, y]: po[x, y] = col[remap[pc[x, y]]] + (255,)
             return o
         out.append({'back': [rgba(c) for c in back], 'side': [rgba(c) for c in side],
-                    'judges': {n: rgba(c) for n, c in jcrops.items()}})
+                    'judges': {n: rgba(c) for n, c in jcrops.items()}, 'col': col})
     _groups_cache['g'] = out
     return out
 
@@ -201,17 +205,45 @@ def paint(category=0):
     d.ellipse([ex + 3, 3, ex + 12, 12], fill=EMBLEM[category], outline=OUT)
     d.point((ex + 6, 5), fill=GOLD[3])
 
-    # ---- judges' table (row 6 under the lip) and the judges, from behind ----
-    d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 135], fill=BACK[0])
-    d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 107], fill=CLOTH_T, outline=OUT)
-    d.line([TABLE_X0 + 1, 105, TABLE_X1 - 2, 105], fill=WHITE)
-    d.rectangle([TABLE_X0, 108, TABLE_X1 - 1, 111], fill=CUR[1], outline=OUT)
-    d.line([TABLE_X0 + 1, 108, TABLE_X1 - 2, 108], fill=CUR[2])
-    d.rectangle([TABLE_X0, 128, TABLE_X1 - 1, 135], fill=BACK[1]); d.line([TABLE_X0, 128, TABLE_X1 - 1, 128], fill=BACK[2])
-    groups = _groups()
+    # ---- judges' table (row 6 under the lip) and the judges seated at it, from behind ----
+    # 3/4 view: the cloth-covered top, the pleated skirt facing the camera, and the judges in front of it
+    # (heads and shoulders over the top), the chair backs covering their lower backs.
+    groups = _groups(); C = groups[JUDGE_GROUP]['col']
+    WHT, LG, MG, DG = C[14], C[11], C[12], C[13]
+    PK, PKD, PKK, BLK = C[8], C[9], C[10], C[15]
+    X0, X1 = TABLE_X0, TABLE_X1 - 1
+    d.rectangle([X0, 104, X1, 135], fill=BACK[0])
+    d.rectangle([X0, 128, X1, 135], fill=BACK[1]); d.line([X0, 128, X1, 128], fill=BACK[2])
+    d.line([X0, 134, X1, 134], fill=BACK[2]); d.line([X0, 135, X1, 135], fill=BACK[0])
+    # top: white cloth, grey far edge and shading toward the near edge
+    d.rectangle([X0, 104, X1, 115], fill=WHT)
+    d.line([X0, 104, X1, 104], fill=DG); d.line([X0, 105, X1, 105], fill=LG)
+    d.line([X0, 114, X1, 114], fill=LG); d.line([X0, 115, X1, 115], fill=MG)
+    d.line([X0, 104, X0, 115], fill=DG); d.line([X1, 104, X1, 115], fill=DG)
+    # papers and a score panel between the seats (in front of each judge the top is hidden by them)
+    for j in range(2):
+        gx = X0 + 24 + j * 32                     # the gap between judge j and judge j + 1
+        d.rectangle([gx + 1, 107, gx + 7, 112], fill=WHT, outline=LG)
+        d.line([gx + 2, 109, gx + 6, 109], fill=MG); d.line([gx + 2, 111, gx + 5, 111], fill=MG)
+        d.rectangle([gx + 9, 106, gx + 15, 110], fill=PKK, outline=BLK)
+        d.point((gx + 11, 108), fill=PK); d.point((gx + 13, 108), fill=WHT)
+    for gx in (X0 + 1, X1 - 6):                 # a bell at each end of the table
+        d.ellipse([gx, 107, gx + 5, 111], fill=LG, outline=DG); d.point((gx + 2, 106), fill=DG)
+    # the pleated pink skirt
+    d.rectangle([X0, 116, X1, 127], fill=PKD)
+    d.line([X0, 116, X1, 116], fill=PK); d.line([X0, 117, X1, 117], fill=PK)
+    for x in range(X0 + 3, X1, 6):
+        d.line([x, 118, x, 126], fill=PKK); d.line([x + 1, 118, x + 1, 125], fill=PK)
+    for x in range(X0, X1 + 1):
+        if (x - X0) % 6 in (2, 3): d.point((x, 127), fill=PKK)
+    d.line([X0, 127, X1, 127], fill=PKK); d.line([X0, 116, X0, 127], fill=BLK); d.line([X1, 116, X1, 127], fill=BLK)
+    # judges and their chairs
     for j, (name, g) in enumerate(JUDGE_NPCS):
-        spr = groups[g]['judges'][name]
-        im.paste(spr, (TABLE_X0 + 8 + j * 32, 112), spr)
+        spr = groups[g]['judges'][name]; jx = X0 + 8 + j * 32
+        im.paste(spr, (jx, 103), spr)
+        d.rectangle([jx + 1, 125, jx + 14, 131], fill=MG, outline=BLK)            # chair back
+        d.line([jx + 2, 126, jx + 13, 126], fill=LG); d.line([jx + 2, 130, jx + 13, 130], fill=DG)
+        d.line([jx + 3, 132, jx + 3, 134], fill=BLK); d.line([jx + 12, 132, jx + 12, 134], fill=BLK)
     return im
 
 if __name__ == '__main__':
