@@ -1,7 +1,6 @@
-"""Builds the boot intro picture: a dark living room with a CRT TV showing a contest broadcast.
+"""Builds the boot intro picture: a CRT TV on a dark background showing a contest broadcast.
 
-Room: graphics/intro_tv/tv_room_source.png (generated with SpriteCook). The TV screen (a flat cyan
-area in the source) gets the broadcast: the stage of the title art, a performer (the game's aroma
+TV: drawn here (draw_tv), centred on a plain dark background. Its screen gets the broadcast: the stage of the title art, a performer (the game's aroma
 lady trainer pic) with Skitty, an 'AO VIVO' badge and the band where the ticker text scrolls.
 At the bottom, the box where the narration is printed. The text itself is drawn by the game
 (src/intro_tv.c); this script only makes the BG.
@@ -48,23 +47,46 @@ def tiny(d, x, y, s, c):
                 if v == '1': d.point((x + xx, y + yy), fill=c)
         x += 4
 
+BG = (6, 7, 16)                    # the dark background
+# the TV set, drawn here (front view, like the Emerald TVs): body, screen, bottom panel
+TV = (28, 8, 211, 116)
+SCREEN = (41, 19, 158, 74)         # x, y, w, h: the ticker band (bottom 12 px) starts at y 81
+BODY, BODY_HI, BODY_SH, OUTLINE = (52, 62, 96), (92, 106, 150), (30, 36, 60), (8, 9, 20)
+
+def draw_tv(im):
+    d = ImageDraw.Draw(im)
+    x0, y0, x1, y1 = TV
+    for fx in (x0 + 22, x1 - 32):                            # feet
+        d.rectangle([fx, y1 - 2, fx + 10, y1 + 2], fill=OUTLINE)
+        d.rectangle([fx + 1, y1 - 1, fx + 9, y1 + 1], fill=BODY_SH)
+    d.rounded_rectangle([x0, y0, x1, y1 - 2], radius=7, fill=BODY, outline=OUTLINE)
+    d.line([x0 + 6, y0 + 1, x1 - 6, y0 + 1], fill=BODY_HI)              # top light
+    d.line([x0 + 1, y0 + 6, x0 + 1, y1 - 9], fill=BODY_HI)              # left light
+    d.line([x0 + 6, y1 - 3, x1 - 6, y1 - 3], fill=BODY_SH)              # bottom shade
+    d.line([x1 - 1, y0 + 6, x1 - 1, y1 - 9], fill=BODY_SH)              # right shade
+    sx, sy, sw, sh = SCREEN
+    d.rounded_rectangle([sx - 4, sy - 4, sx + sw + 3, sy + sh + 3], radius=4, fill=OUTLINE)
+    d.rounded_rectangle([sx - 3, sy - 3, sx + sw + 2, sy + sh + 2], radius=3, fill=(18, 20, 36))
+    # bottom panel: knobs and LED on the left, speaker grille on the right
+    py = sy + sh + 8
+    for kx in (x0 + 12, x0 + 24):
+        d.ellipse([kx, py, kx + 7, py + 7], fill=OUTLINE)
+        d.ellipse([kx + 1, py + 1, kx + 6, py + 6], fill=BODY_SH)
+        d.point((kx + 3, py + 2), fill=BODY_HI)
+    d.rectangle([x0 + 36, py + 3, x0 + 38, py + 5], fill=(248, 64, 64))
+    d.rounded_rectangle([(x0 + x1) // 2 - 14, py + 2, (x0 + x1) // 2 + 14, py + 6], radius=2, fill=BODY_SH)
+    for i in range(7):
+        gx = x1 - 50 + i * 6
+        d.rectangle([gx, py + 1, gx + 3, py + 7], fill=BODY_SH)
+        d.line([gx, py + 1, gx + 3, py + 1], fill=OUTLINE)
+
 def compose():
-    src = Image.open(os.path.join(OUT, 'tv_room_source.png')).convert('RGB')
-    ox = (src.width - W) // 2
-    room = src.crop((ox, 0, ox + W, src.height))
-    im = Image.new('RGBA', (W, H), (10, 12, 28, 255))
-    im.paste(room, (0, 0))
-    for y in range(src.height, H):                      # extend the floor
-        im.paste(room.crop((0, src.height - 1, W, src.height)), (0, y))
-    # the TV screen: the cyan area of the source
-    a = np.asarray(room).astype(int)
-    m = (a[:, :, 2] > 200) & (a[:, :, 1] > 150) & (a[:, :, 0] < 90)
-    ys, xs = np.nonzero(m)
-    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
-    sw, sh = x1 - x0 + 1, y1 - y0 + 1
+    im = Image.new('RGBA', (W, H), BG + (255,))
+    draw_tv(im)
+    x0, y0, sw, sh = SCREEN
     # broadcast: the stage of the title art
     stage = Image.open(os.path.join(REPO, 'graphics', 'title_screen', 'ptp_art_source.png')).convert('RGB')
-    stage = stage.crop((56, 0, 460, 250)).resize((sw, sh), Image.LANCZOS).convert('RGBA')
+    stage = stage.crop((28, 6, 488, 222)).resize((sw, sh), Image.LANCZOS).convert('RGBA')
     perf = pic(os.path.join(REPO, 'graphics', 'trainers', 'front_pics', 'aroma_lady.png'))
     perf = perf.crop(perf.getbbox())
     sk = pic(os.path.join(REPO, 'graphics', 'pokemon', 'skitty', 'anim_front_gba.png'),
@@ -75,7 +97,7 @@ def compose():
     stage.alpha_composite(sk, (sw // 2 + 6, band_y - sk.height + 2))
     d = ImageDraw.Draw(stage)
     # AO VIVO badge
-    d.rectangle([2, 2, 33, 10], fill=(200, 24, 40, 255), outline=(255, 255, 255, 255))
+    d.rectangle([2, 2, 40, 10], fill=(200, 24, 40, 255), outline=(255, 255, 255, 255))
     d.ellipse([4, 4, 8, 8], fill=(255, 255, 255, 255))
     tiny(d, 11, 4, 'AO VIVO', (255, 255, 255, 255))
     # ticker band (the text is the game's, on BG1)
@@ -93,7 +115,7 @@ def compose():
     d = ImageDraw.Draw(im)
     d.rounded_rectangle(BOX, radius=4, fill=(14, 16, 40, 255), outline=(120, 136, 200, 255))
     d.line([BOX[0] + 3, BOX[1] + 1, BOX[2] - 3, BOX[1] + 1], fill=(40, 48, 96, 255))
-    return im.convert('RGB'), (int(x0), int(y0), int(sw), int(sh), int(y0 + band_y))
+    return im.convert('RGB'), (x0, y0, sw, sh, y0 + band_y)
 
 if __name__ == '__main__':
     im, rect = compose()

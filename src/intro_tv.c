@@ -1,5 +1,5 @@
 // Path to Performer: boot intro.
-// A dark living room; the TV shows a performer on stage while a news ticker
+// A TV on a dark background shows a performer on stage while a news ticker
 // scrolls along the bottom of the screen and a narration is typed below.
 // Any key (or the end of the narration) fades to the title screen.
 #include "global.h"
@@ -21,10 +21,10 @@
 #include "constants/songs.h"
 
 // TV screen and its ticker band, in screen pixels (see dev_scripts/intro_tv)
-#define TV_X0       60
-#define TV_X1       165
-#define TICKER_Y0   65
-#define TICKER_Y1   77
+#define TV_X0       41
+#define TV_X1       199
+#define TICKER_Y0   81
+#define TICKER_Y1   93
 
 #define PAL_TEXT    14
 
@@ -56,7 +56,7 @@ static const struct BgTemplate sBgTemplates[] = {
 
 static const struct WindowTemplate sWindowTemplates[] = {
     [WIN_TICKER] = {
-        .bg = 1, .tilemapLeft = 0, .tilemapTop = 8, .width = 32, .height = 2,
+        .bg = 1, .tilemapLeft = 0, .tilemapTop = 10, .width = 32, .height = 2,
         .paletteNum = PAL_TEXT, .baseBlock = 1,
     },
     [WIN_NARRATION] = {

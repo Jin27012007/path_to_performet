@@ -64,13 +64,13 @@ Veja `dev_scripts/headless/README.md`.
 
 ## Intro de boot: a TV
 
-Depois do splash do pret/RHH, no lugar da intro original do Emerald (Game Freak, Flygon, Latios), passa uma cena de uma sala escura com a TV ligada ([src/intro_tv.c](../../src/intro_tv.c)):
+Depois do splash do pret/RHH, no lugar da intro original do Emerald (Game Freak, Flygon, Latios), passa uma TV ligada, centralizada num fundo escuro ([src/intro_tv.c](../../src/intro_tv.c)):
 
 - **TV:** mostra uma performer no palco com a Skitty e o selo "AO VIVO".
 - **Ticker:** um letreiro dourado rola na faixa de baixo da tela da TV (BG1, recortado pela WIN0).
 - **Narração:** quatro falas são digitadas na caixa de baixo e avançam sozinhas.
 - **Saída:** ao fim da narração, ou com qualquer botão, a tela escurece e vai para o título.
 
-A arte é gerada por [dev_scripts/intro_tv/build_intro.py](../../dev_scripts/intro_tv/build_intro.py), que monta a TV a partir de `graphics/intro_tv/tv_room_source.png`.
+A arte é gerada por [dev_scripts/intro_tv/build_intro.py](../../dev_scripts/intro_tv/build_intro.py), que desenha a TV e monta a transmissão.
 
 ![intro da TV](intro_tv.gif)
