@@ -114,7 +114,9 @@ def kmeans(px, k, w=None, it=12, seed=0):
     return c
 
 def build():
-    im = compose()
+    build_from(compose(), OUT, 'ptp_title')
+
+def build_from(im, out, name):
     a = to555(np.asarray(im, dtype=np.float64))
     tiles = a.reshape(H // 8, 8, W // 8, 8, 3).transpose(0, 2, 1, 3, 4).reshape(-1, 64, 3)
     nt = len(tiles)
@@ -175,14 +177,14 @@ def build():
         for y in range(8):
             for x in range(8):
                 pp[(n % 16) * 8 + x, (n // 16) * 8 + y] = int(r[y, x])
-    tp.save(os.path.join(OUT, 'ptp_title.png'))
-    with open(os.path.join(OUT, 'ptp_title.bin'), 'wb') as f:
+    tp.save(os.path.join(out, name + '.png'))
+    with open(os.path.join(out, name + '.bin'), 'wb') as f:
         f.write(struct.pack('<%dH' % len(tmap), *tmap))
     allc = []
     for j in range(16):
         p = pals[j] if j < NPAL else np.zeros((NCOL, 3))
         allc.append((0, 0, 0)); allc += [tuple(int(v) for v in c) for c in p]
-    with open(os.path.join(OUT, 'ptp_title.pal'), 'w', newline='\r\n') as f:
+    with open(os.path.join(out, name + '.pal'), 'w', newline='\r\n') as f:
         f.write('JASC-PAL\n0100\n%d\n' % len(allc))
         for c in allc: f.write('%d %d %d\n' % c)
     # preview
@@ -192,7 +194,7 @@ def build():
         for k in range(64):
             c = pals[g[t]][idx[t][k] - 1]
             vp[tx * 8 + k % 8, ty * 8 + k // 8] = tuple(int(v) for v in c)
-    pv.save(os.path.join(OUT, 'ptp_title_preview.png'))
+    pv.save(os.path.join(out, name + '_preview.png'))
 
 if __name__ == '__main__':
     build()

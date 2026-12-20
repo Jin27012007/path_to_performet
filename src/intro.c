@@ -19,6 +19,7 @@
 #include "intro_credits_graphics.h"
 #include "trig.h"
 #include "intro.h"
+#include "intro_tv.h"
 #include "graphics.h"
 #include "sound.h"
 #include "util.h"
@@ -1109,8 +1110,8 @@ static u8 SetUpCopyrightScreen(void)
         SetMainCallback2(CB2_ExpansionIntro);
         CreateTask(Task_HandleExpansionIntro, 0);
 #else
-        CreateTask(Task_Scene1_Load, 0);
-        SetMainCallback2(MainCB2_Intro);
+        gMain.state = 0;
+        SetMainCallback2(CB2_InitIntroTv);
 #endif
         if (gMultibootProgramStruct.gcmb_field_2 != 0)
         {

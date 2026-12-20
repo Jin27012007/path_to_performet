@@ -61,3 +61,16 @@ Veja `dev_scripts/headless/README.md`.
 * Cenas 10–11 (atendente do Safari e interface de adoção), que dependem do catálogo de
   adoção.
 * Ilustração do "mapa gráfico" de participantes chegando de várias regiões no comercial.
+
+## Intro de boot: a TV
+
+Depois do splash do pret/RHH, no lugar da intro original do Emerald (Game Freak, Flygon, Latios), passa uma cena de uma sala escura com a TV ligada ([src/intro_tv.c](../../src/intro_tv.c)):
+
+- **TV:** mostra uma performer no palco com a Skitty e o selo "AO VIVO".
+- **Ticker:** um letreiro dourado rola na faixa de baixo da tela da TV (BG1, recortado pela WIN0).
+- **Narração:** quatro falas são digitadas na caixa de baixo e avançam sozinhas.
+- **Saída:** ao fim da narração, ou com qualquer botão, a tela escurece e vai para o título.
+
+A arte é gerada por [dev_scripts/intro_tv/build_intro.py](../../dev_scripts/intro_tv/build_intro.py), que monta a TV a partir de `graphics/intro_tv/tv_room_source.png`.
+
+![intro da TV](intro_tv.gif)
