@@ -12069,8 +12069,8 @@ const struct MoveInfo gMovesInfo[MOVES_COUNT_ALL] =
         .forcePressure = TRUE,
         .contestEffect = CONTEST_EFFECT_MAKE_FOLLOWING_MONS_NERVOUS,
         .contestCategory = CONTEST_CATEGORY_COOL,
-        .contestComboStarterId = 0,
-        .contestComboMoves = {COMBO_STARTER_STEALTH_ROCK},
+        .contestComboStarterId = COMBO_STARTER_STEALTH_ROCK,
+        .contestComboMoves = {0},
         .battleAnimScript = gBattleAnimMove_StealthRock,
     },
 
@@ -21248,7 +21248,7 @@ const struct MoveInfo gMovesInfo[MOVES_COUNT_ALL] =
         .metronomeBanned = TRUE,
         .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_BADLY_STARTLE_MONS_WITH_GOOD_APPEALS : CONTEST_EFFECT_BADLY_STARTLE_PREV_MONS,
         .contestCategory = CONTEST_CATEGORY_BEAUTY,
-        .contestComboStarterId = 0,
+        .contestComboStarterId = COMBO_STARTER_HAIL,  // same show as Hail
         .contestComboMoves = {0},
         .battleAnimScript = (B_PREFERRED_ICE_WEATHER == B_ICE_WEATHER_HAIL) ? gBattleAnimMove_Hail : gBattleAnimMove_Snowscape,
     },

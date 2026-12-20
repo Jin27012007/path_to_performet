@@ -113,6 +113,28 @@ struct CECombo
     u16 startMove;
 };
 
+// The stage keeps what weather, terrain and hazard moves leave behind
+enum { CE_WEATHER_NONE, CE_WEATHER_RAIN, CE_WEATHER_SUN, CE_WEATHER_SAND, CE_WEATHER_HAIL, CE_WEATHER_COUNT };
+// terrains use the battle values (B_TERRAIN_*), so the animations can read them
+enum { CE_HAZARD_ROCKS, CE_HAZARD_SPIKES, CE_HAZARD_TOXIC, CE_HAZARD_WEB, CE_HAZARD_COUNT };
+#define CE_STAGE_ACTIONS 8      // a weather or terrain lasts the next 8 actions (two rounds)
+
+struct CEHazard
+{
+    u8 owner;
+    u8 layers;
+    u8 pending;     // rivals that still have to perform over it (each one is hit once)
+};
+
+struct CEStage
+{
+    u8 weather;
+    u8 weatherLeft;
+    u8 terrain;
+    u8 terrainLeft;
+    struct CEHazard hazard[CE_HAZARD_COUNT];
+};
+
 struct CEParticipant
 {
     u16 species;
@@ -184,6 +206,20 @@ struct CEActionReport
     s8 judgeReaction[CE_JUDGES];
     u8 judgeReason[CE_JUDGES];  // CE_JR_*
     bool8 repeated;
+    // stage
+    u8 setWeather;          // CE_WEATHER_* set by this move (NONE = untouched)
+    u8 setTerrain;          // B_TERRAIN_* set by this move
+    u8 setHazard;           // CE_HAZARD_* laid by this move, CE_HAZARD_COUNT = none
+    u8 hazardHits;          // hazards that hit the actor before it performed (bit per CE_HAZARD_*)
+    u8 hazardAbsorbed;      // a Poison-type performer cleared the Toxic Spikes
+    s32 hazardLoss;         // PA lost to the floating rocks
+    s16 weatherMove;        // efficiency change from the weather on this move, 1% = 100
+    s16 weatherMon;         // ... and on this Pokemon
+    s16 terrainMove;        // ... from the terrain on this move
+    bool8 weatherEnded;
+    bool8 terrainEnded;
+    bool8 hazardsCleared;
+    bool8 mistyBlocked;     // Misty Terrain stopped a condition
 };
 
 enum
@@ -207,6 +243,7 @@ struct ContestEngine
     u8 nextActor;                   // index into order[]
     u16 usedMoves[CE_ROUNDS * CE_PARTICIPANTS]; // moves already shown in this Contest (originality)
     u8 usedCount;
+    struct CEStage stage;
     rng_value_t rng;
     struct CEParticipant p[CE_PARTICIPANTS];
     struct CEJudge judges[CE_JUDGES];
@@ -234,6 +271,13 @@ void CE_EndRound(struct ContestEngine *ce);
 void CE_Finish(struct ContestEngine *ce);
 u8 CE_GetNatureFavored(u8 nature);
 u8 CE_GetNatureHindered(u8 nature);
+
+u8 CE_GetMoveWeather(u16 move);
+u8 CE_GetMoveTerrain(u16 move);
+u8 CE_GetMoveHazard(u16 move);
+s32 CE_GetStageModifier(const struct ContestEngine *ce, u8 who, u16 move, s16 *weatherMove, s16 *weatherMon, s16 *terrainMove);
+u32 CE_GetAnimWeather(void);
+u8 CE_GetAnimTerrain(void);
 
 void StartContestEngine(void);
 void CE_RestoreStageAfterMoveAnim(void);

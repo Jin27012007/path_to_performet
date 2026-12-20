@@ -1,5 +1,6 @@
 #include "global.h"
 #include "battle_anim.h"
+#include "contest_engine.h"
 #include "battle_environment.h"
 #include "contest.h"
 #include "gpu_regs.h"
@@ -885,7 +886,7 @@ static void UpdateMonScrollingBgMask(u8 taskId)
 
 void AnimTask_GetFieldTerrain(u8 taskId)
 {
-    gBattleAnimArgs[0] = gFieldTimers.terrain;
+    gBattleAnimArgs[0] = (gContestEngine != NULL) ? CE_GetAnimTerrain() : gFieldTimers.terrain;
     DestroyAnimVisualTask(taskId);
 }
 

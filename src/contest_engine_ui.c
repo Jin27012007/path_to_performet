@@ -31,10 +31,13 @@
 #include "string_util.h"
 #include "task.h"
 #include "text.h"
+#include "trig.h"
 #include "trainer_pokemon_sprites.h"
 #include "window.h"
 #include "data.h"
 #include "util.h"
+#include "constants/battle.h"
+#include "constants/battle_anim.h"
 #include "constants/rgb.h"
 #include "constants/songs.h"
 
@@ -66,6 +69,7 @@ enum { LAYOUT_STAGE, LAYOUT_MENU, LAYOUT_RESULTS };
 #define TAG_CE_JUDGE        0xCE00  // + judge (sheet and palette)
 #define TAG_CE_SYMBOLS      0xCE10
 #define TAG_CE_APPLAUSE     0xCE20
+#define TAG_CE_HAZARD       0xCE40  // + CE_HAZARD_*
 
 // same VRAM layout as the original Contest, because the move animations write to it directly:
 // BG1 (char base 2, map 30, 32x64) is the animation layer, BG3 (map 26, tiles from 256) the stage
@@ -270,6 +274,7 @@ enum
     ST_SEALED,
     ST_ACTION,
     ST_SLIDE_IN,
+    ST_HAZARD,
     ST_MOVE_NAME,
     ST_MOVE_ANIM,
     ST_ACTION_MESSAGES,
@@ -297,6 +302,9 @@ struct CEScreen
     u8 timer;
     u8 flashWho;            // card that shows the result tag of the last action
     bool8 hasComment;
+    u8 lastWeather;         // the weather before the last action, to say which one ended
+    bool8 hazardMsg;        // the first message tells what the performer stepped on
+    u8 hazardSpriteIds[CE_HAZARD_COUNT][3];
     u8 judgeSpriteIds[CE_JUDGES];
     u8 symbolSpriteIds[CE_JUDGES];
     u8 applauseSpriteId;
@@ -462,6 +470,160 @@ static u8 *FormatPA(u8 *dst, s32 v)
 }
 
 // ---------------------------------------------------------------- judges, audience, performer
+
+// ---------------------------------------------------------------- the stage keeps the weather, terrain and hazards
+// a tint over the whole stage for the weather, and over the floor (its last palette) for the terrain
+static const u16 sWeatherTint[CE_WEATHER_COUNT][2] =
+{
+    [CE_WEATHER_RAIN] = { RGB(5, 9, 20), 6 },
+    [CE_WEATHER_SUN]  = { RGB(31, 23, 6), 6 },
+    [CE_WEATHER_SAND] = { RGB(24, 17, 6), 7 },
+    [CE_WEATHER_HAIL] = { RGB(26, 29, 31), 6 },
+};
+static const u16 sTerrainTint[B_TERRAIN_COUNT][2] =
+{
+    [B_TERRAIN_ELECTRIC] = { RGB(31, 29, 4), 6 },
+    [B_TERRAIN_GRASSY]   = { RGB(6, 22, 6), 7 },
+    [B_TERRAIN_MISTY]    = { RGB(31, 17, 26), 6 },
+    [B_TERRAIN_PSYCHIC]  = { RGB(22, 8, 28), 6 },
+};
+
+static u16 BlendColor(u16 c, u16 to, u8 coeff)
+{
+    s32 r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+    r += ((to & 31) - r) * coeff / 16;
+    g += (((to >> 5) & 31) - g) * coeff / 16;
+    b += (((to >> 10) & 31) - b) * coeff / 16;
+    return RGB(r, g, b);
+}
+
+// the stage palettes with the current weather and terrain (both buffers, so the animations keep them)
+static void ApplyStageLook(void)
+{
+    const struct CEStage *st = &gContestEngine->stage;
+    u16 pal[4 * 16];
+    u32 i;
+    for (i = 0; i < ARRAY_COUNT(pal); i++)
+    {
+        u16 c = sStagePal[i];
+        if (i % 16 == 0)
+        {
+            pal[i] = c;
+            continue;
+        }
+        if (st->terrain != B_TERRAIN_NONE && i >= 3 * 16)
+            c = BlendColor(c, sTerrainTint[st->terrain][0], sTerrainTint[st->terrain][1]);
+        if (st->weather != CE_WEATHER_NONE)
+            c = BlendColor(c, sWeatherTint[st->weather][0], sWeatherTint[st->weather][1]);
+        pal[i] = c;
+    }
+    LoadPalette(pal, BG_PLTT_ID(STAGE_PAL), sizeof(pal));
+}
+
+static const u16 sHazardAnimTags[CE_HAZARD_COUNT] =
+{
+    [CE_HAZARD_ROCKS]  = ANIM_TAG_STEALTH_ROCK,
+    [CE_HAZARD_SPIKES] = ANIM_TAG_SPIKES,
+    [CE_HAZARD_TOXIC]  = ANIM_TAG_TOXIC_SPIKES,
+    [CE_HAZARD_WEB]    = ANIM_TAG_SPIDER_WEB,
+};
+// on the stage floor, around the performer: above the APPLAUSE meter and in the right corner
+static const s16 sHazardPos[CE_HAZARD_COUNT][3][2] =
+{
+    [CE_HAZARD_ROCKS]  = { { 10, 60 }, { 136, 58 }, { 136, 58 } },
+    [CE_HAZARD_SPIKES] = { { 126, 106 }, { 139, 97 }, { 114, 110 } },
+    [CE_HAZARD_TOXIC]  = { { 14, 72 }, { 33, 74 }, { 52, 72 } },
+    [CE_HAZARD_WEB]    = { { 131, 76 }, { 131, 76 }, { 131, 76 } },
+};
+// behind the performer, on the stage floor (the rocks and the web are in front of the desk)
+static const struct OamData sOam_Hazard =
+{
+    .shape = SPRITE_SHAPE(16x16), .size = SPRITE_SIZE(16x16), .priority = 3,
+};
+static const struct OamData sOam_Web =
+{
+    .affineMode = ST_OAM_AFFINE_NORMAL, .shape = SPRITE_SHAPE(64x64), .size = SPRITE_SIZE(64x64), .priority = 3,
+};
+static const union AffineAnimCmd sAffineAnim_WebSmall[] =
+{
+    AFFINEANIMCMD_FRAME(128, 128, 0, 0),
+    AFFINEANIMCMD_END,
+};
+static const union AffineAnimCmd *const sAffineAnims_Web[] = { sAffineAnim_WebSmall };
+
+// the rocks float
+static void SpriteCB_FloatingRock(struct Sprite *sprite)
+{
+    sprite->data[0] = (sprite->data[0] + 3) & 0xFF;
+    sprite->y2 = Sin(sprite->data[0], 3);
+}
+
+static void CreateHazardSprites(void)
+{
+    u32 h, k;
+    for (h = 0; h < CE_HAZARD_COUNT; h++)
+    {
+        const struct BattleAnimation *a = &gBattleAnimTable[GET_TRUE_SPRITE_INDEX(sHazardAnimTags[h])];
+        struct CompressedSpriteSheet sheet = a->pic;
+        struct SpritePalette pal = a->palette;
+        struct SpriteTemplate t =
+        {
+            .tileTag = TAG_CE_HAZARD + h, .paletteTag = TAG_CE_HAZARD + h, .oam = &sOam_Hazard,
+            .anims = gDummySpriteAnimTable, .affineAnims = gDummySpriteAffineAnimTable,
+            .callback = (h == CE_HAZARD_ROCKS) ? SpriteCB_FloatingRock : SpriteCallbackDummy,
+        };
+        // own tags: the move animations load and free the battle ones
+        sheet.tag = TAG_CE_HAZARD + h;
+        pal.tag = TAG_CE_HAZARD + h;
+        LoadCompressedSpriteSheet(&sheet);
+        LoadSpritePalette(&pal);
+        if (h == CE_HAZARD_WEB)
+        {
+            t.oam = &sOam_Web;
+            t.affineAnims = sAffineAnims_Web;
+        }
+        for (k = 0; k < 3; k++)
+        {
+            u8 id = CreateSprite(&t, sHazardPos[h][k][0], sHazardPos[h][k][1], (h == CE_HAZARD_ROCKS || h == CE_HAZARD_WEB) ? 0 : 40 + h);
+            gSprites[id].invisible = TRUE;
+            gSprites[id].data[0] = k * 90;
+            sScreen->hazardSpriteIds[h][k] = id;
+        }
+    }
+}
+
+static void DrawHazards(bool8 visible)
+{
+    const struct CEStage *st = &gContestEngine->stage;
+    u32 h, k, count;
+    for (h = 0; h < CE_HAZARD_COUNT; h++)
+    {
+        if (!visible || !st->hazard[h].pending)
+            count = 0;
+        else if (h == CE_HAZARD_ROCKS)
+            count = 2;
+        else if (h == CE_HAZARD_WEB)
+            count = 1;
+        else
+            count = min(3, st->hazard[h].layers + 1);
+        for (k = 0; k < 3; k++)
+            gSprites[sScreen->hazardSpriteIds[h][k]].invisible = (k >= count);
+    }
+}
+
+static void DestroyHazardSprites(void)
+{
+    u32 h, k;
+    for (h = 0; h < CE_HAZARD_COUNT; h++)
+        for (k = 0; k < 3; k++)
+        {
+            struct Sprite *sprite = &gSprites[sScreen->hazardSpriteIds[h][k]];
+            if (sprite->oam.affineMode != ST_OAM_AFFINE_OFF)
+                FreeSpriteOamMatrix(sprite);
+            DestroySprite(sprite);
+        }
+}
+
 static void CreateStageSprites(void)
 {
     u32 j;
@@ -489,6 +651,7 @@ static void CreateStageSprites(void)
         sScreen->symbolSpriteIds[j] = id;
     }
     sScreen->applauseSpriteId = CreateSprite(&sTemplate_Applause, 32, 96, 1);
+    CreateHazardSprites();
 }
 
 static void DestroyStageSprites(void)
@@ -500,6 +663,7 @@ static void DestroyStageSprites(void)
         DestroySprite(&gSprites[sScreen->symbolSpriteIds[j]]);
     }
     DestroySprite(&gSprites[sScreen->applauseSpriteId]);
+    DestroyHazardSprites();
 }
 
 static void SetStageSpritesVisible(bool8 visible)
@@ -512,6 +676,7 @@ static void SetStageSpritesVisible(bool8 visible)
             gSprites[sScreen->symbolSpriteIds[j]].invisible = TRUE;
     }
     gSprites[sScreen->applauseSpriteId].invisible = !visible;
+    DrawHazards(visible);
 }
 
 // the original APPLAUSE meter: five circles, filled up to the audience level
@@ -737,7 +902,7 @@ void CE_RestoreStageAfterMoveAnim(void)
 {
     LoadBgTiles(3, sStageGfx, sizeof(sStageGfx), 256);
     CopyBgTilemapBufferToVram(3);
-    LoadPalette(sStagePal, BG_PLTT_ID(STAGE_PAL), 4 * PLTT_SIZE_4BPP);
+    ApplyStageLook();
 }
 
 // ---------------------------------------------------------------- message box
@@ -833,6 +998,7 @@ static void DrawMoveMenu(void)
 {
     struct CEParticipant *p = &gContestEngine->p[CE_PLAYER];
     u16 move = p->moves[sScreen->moveCursor];
+    s32 stageMod;
     u32 i;
     u8 *s;
 
@@ -866,7 +1032,18 @@ static void DrawMoveMenu(void)
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Pode iniciar um combo."), 2, 0, sColorWhite);
         else
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Não inicia combos."), 2, 0, sColorDisabled);
-        if (mc != NULL && (gContestEngine->features & CE_FEAT_CONDITIONS))
+        stageMod = CE_GetStageModifier(gContestEngine, CE_PLAYER, move, NULL, NULL, NULL);
+        if (CE_GetMoveWeather(move) != CE_WEATHER_NONE)
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Muda o clima do palco."), 2, 16, sColorYellow);
+        else if (CE_GetMoveTerrain(move) != B_TERRAIN_NONE)
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Muda o terreno do palco."), 2, 16, sColorYellow);
+        else if (CE_GetMoveHazard(move) != CE_HAZARD_COUNT)
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Arma uma armadilha."), 2, 16, sColorPink);
+        else if (stageMod > 0)
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("O palco favorece o golpe!"), 2, 16, sColorMint);
+        else if (stageMod < 0)
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("O palco atrapalha o golpe."), 2, 16, sColorPink);
+        else if (mc != NULL && (gContestEngine->features & CE_FEAT_CONDITIONS))
         {
             s = StringCopy(sScreen->buffer, COMPOUND_STRING("Causa "));
             s = StringCopy(s, sConditionNames[mc->condition]);
@@ -928,6 +1105,162 @@ static u8 *AppendJudgeNames(u8 *s, u8 mask)
     return s;
 }
 
+
+// ---------------------------------------------------------------- stage messages
+static const u8 *const sWeatherStart[CE_WEATHER_COUNT] =
+{
+    [CE_WEATHER_RAIN] = COMPOUND_STRING("Começou a chover no palco!"),
+    [CE_WEATHER_SUN]  = COMPOUND_STRING("O sol brilha forte no palco!"),
+    [CE_WEATHER_SAND] = COMPOUND_STRING("Uma tempestade de areia cobre o palco!"),
+    [CE_WEATHER_HAIL] = COMPOUND_STRING("Começou a cair granizo no palco!"),
+};
+static const u8 *const sWeatherEnd[CE_WEATHER_COUNT] =
+{
+    [CE_WEATHER_RAIN] = COMPOUND_STRING("A chuva parou."),
+    [CE_WEATHER_SUN]  = COMPOUND_STRING("O sol voltou ao normal."),
+    [CE_WEATHER_SAND] = COMPOUND_STRING("A areia baixou."),
+    [CE_WEATHER_HAIL] = COMPOUND_STRING("O granizo parou."),
+};
+// "A chuva", "O sol"... as the subject of a sentence
+static const u8 *const sWeatherName[CE_WEATHER_COUNT] =
+{
+    [CE_WEATHER_RAIN] = COMPOUND_STRING("A chuva"),
+    [CE_WEATHER_SUN]  = COMPOUND_STRING("O sol"),
+    [CE_WEATHER_SAND] = COMPOUND_STRING("A areia"),
+    [CE_WEATHER_HAIL] = COMPOUND_STRING("O granizo"),
+};
+static const u8 *const sWeatherIn[CE_WEATHER_COUNT] =
+{
+    [CE_WEATHER_RAIN] = COMPOUND_STRING(" brilhou na chuva!"),
+    [CE_WEATHER_SUN]  = COMPOUND_STRING(" brilhou ao sol!"),
+    [CE_WEATHER_SAND] = COMPOUND_STRING(" brilhou na areia!"),
+    [CE_WEATHER_HAIL] = COMPOUND_STRING(" brilhou no granizo!"),
+};
+static const u8 *const sTerrainStart[B_TERRAIN_COUNT] =
+{
+    [B_TERRAIN_ELECTRIC] = COMPOUND_STRING("Uma corrente elétrica cobre o palco!"),
+    [B_TERRAIN_GRASSY]   = COMPOUND_STRING("A grama cresceu no palco!"),
+    [B_TERRAIN_MISTY]    = COMPOUND_STRING("Uma névoa cobre o palco!"),
+    [B_TERRAIN_PSYCHIC]  = COMPOUND_STRING("Uma energia psíquica cobre o palco!"),
+};
+static const u8 *const sHazardStart[CE_HAZARD_COUNT] =
+{
+    [CE_HAZARD_ROCKS]  = COMPOUND_STRING("Pedras flutuam pelo palco!"),
+    [CE_HAZARD_SPIKES] = COMPOUND_STRING("Espinhos cobrem o palco!"),
+    [CE_HAZARD_TOXIC]  = COMPOUND_STRING("Espinhos tóxicos cobrem o palco!"),
+    [CE_HAZARD_WEB]    = COMPOUND_STRING("Uma teia cobre o palco!"),
+};
+static const u8 *const sHazardHit[CE_HAZARD_COUNT] =
+{
+    [CE_HAZARD_ROCKS]  = COMPOUND_STRING(" foi atingido pelas pedras!"),
+    [CE_HAZARD_SPIKES] = COMPOUND_STRING(" pisou nos espinhos!"),
+    [CE_HAZARD_TOXIC]  = COMPOUND_STRING(" pisou nos espinhos tóxicos!"),
+    [CE_HAZARD_WEB]    = COMPOUND_STRING(" ficou preso na teia!"),
+};
+
+static u8 *AppendSentence(u8 *s, u8 *start, const u8 *str)
+{
+    if (s != start)
+        *s++ = CHAR_SPACE;
+    return StringCopy(s, str);
+}
+
+// what the stage did: the performer walking over the rivals' hazards (before the move)
+static void BuildHazardMessage(const struct CEActionReport *r)
+{
+    u8 *b = sScreen->buffer, *s = b;
+    u32 h;
+    sScreen->hazardMsg = FALSE;
+    for (h = 0; h < CE_HAZARD_COUNT; h++)
+    {
+        if (!(r->hazardHits & (1 << h)))
+            continue;
+        if (s == b)
+            s = AppendName(s, r->actor);
+        else
+            s = StringCopy(s, COMPOUND_STRING(" E"));
+        s = StringCopy(s, sHazardHit[h]);
+    }
+    if (r->hazardAbsorbed)
+    {
+        if (s != b)
+            *s++ = CHAR_SPACE;
+        s = AppendName(s, r->actor);
+        s = StringCopy(s, COMPOUND_STRING(" absorveu os espinhos tóxicos!"));
+    }
+    if (s != b)
+    {
+        AddMessage(b);
+        sScreen->hazardMsg = TRUE;
+    }
+}
+
+// what the move left on the stage, and what the stage did to the move
+static void BuildStageMessage(const struct CEActionReport *r)
+{
+    u8 *b = sScreen->buffer, *s = b;
+    s32 big = 0;
+    u8 which = 0;
+
+    if (r->setWeather != CE_WEATHER_NONE)
+        s = AppendSentence(s, b, sWeatherStart[r->setWeather]);
+    if (r->setTerrain != B_TERRAIN_NONE)
+        s = AppendSentence(s, b, sTerrainStart[r->setTerrain]);
+    if (r->setHazard != CE_HAZARD_COUNT)
+        s = AppendSentence(s, b, sHazardStart[r->setHazard]);
+    if (r->hazardsCleared)
+        s = AppendSentence(s, b, COMPOUND_STRING("O palco ficou limpo!"));
+
+    // the strongest effect of the weather or terrain on this action
+    if (abs(r->weatherMove) > abs(big)) { big = r->weatherMove; which = 1; }
+    if (abs(r->terrainMove) > abs(big)) { big = r->terrainMove; which = 2; }
+    if (abs(r->weatherMon) > abs(big)) { big = r->weatherMon; which = 3; }
+    if (which != 0 && s != b)
+        *s++ = CHAR_SPACE;
+    // the weather that acted is the one before this move changed it (it may have just ended)
+    {
+        u8 weather = sScreen->lastWeather;
+        switch (which)
+        {
+        case 1:
+            if (weather == 0xFF || weather == CE_WEATHER_NONE)
+                s = StringCopy(s, big > 0 ? COMPOUND_STRING("O clima realçou o golpe!") : COMPOUND_STRING("O clima atrapalhou o golpe..."));
+            else
+            {
+                s = StringCopy(s, sWeatherName[weather]);
+                s = StringCopy(s, big > 0 ? COMPOUND_STRING(" realçou o golpe!") : COMPOUND_STRING(" atrapalhou o golpe..."));
+            }
+            break;
+        case 2:
+            s = StringCopy(s, big > 0 ? COMPOUND_STRING("O terreno fortaleceu o golpe!") : COMPOUND_STRING("O terreno enfraqueceu o golpe..."));
+            break;
+        case 3:
+            if (weather == 0xFF || weather == CE_WEATHER_NONE)
+            {
+                s = StringCopy(s, COMPOUND_STRING("O clima "));
+                s = StringCopy(s, big > 0 ? COMPOUND_STRING("ajudou ") : COMPOUND_STRING("atrapalhou "));
+                s = AppendName(s, r->actor);
+                s = StringCopy(s, COMPOUND_STRING("!"));
+            }
+            else if (big > 0)
+            {
+                s = AppendName(s, r->actor);
+                s = StringCopy(s, sWeatherIn[weather]);
+            }
+            else
+            {
+                s = StringCopy(s, sWeatherName[weather]);
+                s = StringCopy(s, COMPOUND_STRING(" atrapalhou "));
+                s = AppendName(s, r->actor);
+                s = StringCopy(s, COMPOUND_STRING("!"));
+            }
+            break;
+        }
+    }
+    if (s != b)
+        AddMessage(b);
+}
+
 // The move name comes first; after the animation, one short page with the points and the reaction
 // that mattered most. The rest (combo opened, who liked what) is shown by the cards, the bubbles,
 // the APPLAUSE meter and the sounds.
@@ -941,11 +1274,13 @@ static void BuildActionMessages(const struct CEActionReport *r)
     sScreen->msgCount = 0;
     sScreen->msgIndex = 0;
 
+    BuildHazardMessage(r);
     s = AppendName(b, r->actor);
     s = StringCopy(s, COMPOUND_STRING(" usou "));
     s = StringCopy(s, GetMoveName(r->move));
     StringCopy(s, COMPOUND_STRING("!"));
     AddMessage(b);
+    BuildStageMessage(r);
 
     // the points are shown by the card; the text only says what the panel or the audience thought
     s = b;
@@ -1007,6 +1342,23 @@ static void BuildActionMessages(const struct CEActionReport *r)
         s = StringCopy(s, sConditionNames[r->condApplied]);
         s = StringCopy(s, COMPOUND_STRING("!"));
     }
+    if (r->mistyBlocked)
+    {
+        if (s != b)
+            s = StringCopy(s, COMPOUND_STRING(" "));
+        s = StringCopy(s, COMPOUND_STRING("A névoa protegeu "));
+        s = AppendName(s, r->condTarget);
+        s = StringCopy(s, COMPOUND_STRING("!"));
+    }
+    if (s != b)
+        AddMessage(b);
+
+    // the stage going back to normal
+    s = b;
+    if (r->weatherEnded)
+        s = AppendSentence(s, b, sWeatherEnd[sScreen->lastWeather]);
+    if (r->terrainEnded)
+        s = AppendSentence(s, b, COMPOUND_STRING("O terreno voltou ao normal."));
     if (s != b)
         AddMessage(b);
 }
@@ -1225,6 +1577,7 @@ static void Task_ContestEngine(u8 taskId)
             sScreen->state = ST_ACTION;
         break;
     case ST_ACTION:
+        sScreen->lastWeather = ce->stage.weather;
         if (!CE_ResolveNext(ce, &sScreen->report))
         {
             sScreen->state = ST_ROUND_END;
@@ -1239,6 +1592,21 @@ static void Task_ContestEngine(u8 taskId)
         break;
     case ST_SLIDE_IN:
         if (gSprites[sScreen->picSpriteId].callback == SpriteCallbackDummy)
+        {
+            ShowMessage(sScreen->messages[sScreen->msgIndex++]);
+            sScreen->state = ST_MOVE_NAME;
+            if (sScreen->hazardMsg)
+            {
+                // the hazards strike as the performer arrives
+                PlaySE(sScreen->report.hazardAbsorbed && !sScreen->report.hazardHits ? SE_M_ABSORB : SE_M_COMET_PUNCH);
+                gSprites[sScreen->picSpriteId].data[3] = 0;
+                DrawHazards(TRUE);
+                sScreen->state = ST_HAZARD;
+            }
+        }
+        break;
+    case ST_HAZARD:
+        if (MessageDone())
         {
             ShowMessage(sScreen->messages[sScreen->msgIndex++]);
             sScreen->state = ST_MOVE_NAME;
@@ -1260,6 +1628,9 @@ static void Task_ContestEngine(u8 taskId)
         if (gAnimScriptActive)
             break;
         memset(gContestResources->moveAnim, 0, sizeof(*gContestResources->moveAnim));
+        // the stage keeps what the move left on it
+        ApplyStageLook();
+        DrawHazards(TRUE);
         // the result, told by the stage first
         DrawAudience();
         DrawCards();
@@ -1403,7 +1774,7 @@ static void CB2_InitContestEngine(void)
     // box rows use palettes 5-8 and the green one (8) marks the player: the player is the first box
     CpuCopy16(&gPlttBufferUnfaded[BG_PLTT_ID(5)], &gPlttBufferUnfaded[BG_PLTT_ID(8)], PLTT_SIZE_4BPP);
     CpuCopy16(&gPlttBufferFaded[BG_PLTT_ID(8)], &gPlttBufferUnfaded[BG_PLTT_ID(5)], PLTT_SIZE_4BPP);
-    LoadPalette(sStagePal, BG_PLTT_ID(STAGE_PAL), 4 * PLTT_SIZE_4BPP);
+    ApplyStageLook();
     LoadPalette(sTextPal, BG_PLTT_ID(TEXT_PAL), PLTT_SIZE_4BPP);
     SetLayout(LAYOUT_STAGE);
 

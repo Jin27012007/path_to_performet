@@ -16,6 +16,7 @@
 #include "move.h"
 #include "pokemon.h"
 #include "random.h"
+#include "constants/battle.h"
 #include "constants/moves.h"
 
 struct CEEffectData
@@ -233,6 +234,323 @@ u8 CE_GetAction(const struct ContestEngine *ce, u8 who, u16 move)
     return CE_ACT_APPEAL;
 }
 
+
+// ---------------------------------------------------------------- stage: weather, terrain, hazards
+#define PROV_STAGE_MOVE_BIG     2500    // a move of the favoured type (Water in the rain...)
+#define PROV_STAGE_MOVE_SMALL   1500    // Rock in the sand, Ice in the hail
+#define PROV_STAGE_MON_GOOD     1000    // a Pokemon at home in the weather shines
+#define PROV_STAGE_MON_BAD      1000    // a Fire Pokemon in the rain, an Ice one in the sun
+#define PROV_STAGE_MON_HURT     1500    // sand and hail get in everybody else's way
+#define PROV_STAGE_CAP          3500
+#define PROV_ROCKS_LOSS         100     // 1 PA lost to the rocks, times Rock's effectiveness
+#define PROV_HAZARD_LAYER       1000    // -10% per layer of spikes
+#define PROV_WEB_PENALTY        1000
+#define PROV_WEB_INITIATIVE     10
+
+static const u8 sHazardMaxLayers[CE_HAZARD_COUNT] =
+{
+    [CE_HAZARD_ROCKS] = 1, [CE_HAZARD_SPIKES] = 3, [CE_HAZARD_TOXIC] = 2, [CE_HAZARD_WEB] = 1,
+};
+
+u8 CE_GetMoveWeather(u16 move)
+{
+    switch (move)
+    {
+    case MOVE_RAIN_DANCE:       return CE_WEATHER_RAIN;
+    case MOVE_SUNNY_DAY:        return CE_WEATHER_SUN;
+    case MOVE_SANDSTORM:        return CE_WEATHER_SAND;
+    case MOVE_HAIL:
+    case MOVE_SNOWSCAPE:
+    case MOVE_CHILLY_RECEPTION: return CE_WEATHER_HAIL;
+    }
+    return CE_WEATHER_NONE;
+}
+
+u8 CE_GetMoveTerrain(u16 move)
+{
+    switch (move)
+    {
+    case MOVE_ELECTRIC_TERRAIN: return B_TERRAIN_ELECTRIC;
+    case MOVE_GRASSY_TERRAIN:   return B_TERRAIN_GRASSY;
+    case MOVE_MISTY_TERRAIN:    return B_TERRAIN_MISTY;
+    case MOVE_PSYCHIC_TERRAIN:  return B_TERRAIN_PSYCHIC;
+    }
+    return B_TERRAIN_NONE;
+}
+
+u8 CE_GetMoveHazard(u16 move)
+{
+    switch (move)
+    {
+    case MOVE_STEALTH_ROCK: return CE_HAZARD_ROCKS;
+    case MOVE_SPIKES:       return CE_HAZARD_SPIKES;
+    case MOVE_TOXIC_SPIKES: return CE_HAZARD_TOXIC;
+    case MOVE_STICKY_WEB:   return CE_HAZARD_WEB;
+    }
+    return CE_HAZARD_COUNT;
+}
+
+static bool8 MoveClearsHazards(u16 move)
+{
+    return move == MOVE_RAPID_SPIN || move == MOVE_DEFOG || move == MOVE_TIDY_UP
+        || move == MOVE_MORTAL_SPIN || move == MOVE_COURT_CHANGE;
+}
+
+static bool8 IsOfType(u16 species, u8 type)
+{
+    return gSpeciesInfo[species].types[0] == type || gSpeciesInfo[species].types[1] == type;
+}
+
+// flying Pokemon are above the terrain and the spikes
+static bool8 IsGrounded(u16 species)
+{
+    return !IsOfType(species, TYPE_FLYING);
+}
+
+// Weather Ball and Terrain Pulse take the type of the stage
+static u8 StageMoveType(const struct ContestEngine *ce, u16 species, u16 move)
+{
+    if (move == MOVE_WEATHER_BALL)
+    {
+        switch (ce->stage.weather)
+        {
+        case CE_WEATHER_RAIN: return TYPE_WATER;
+        case CE_WEATHER_SUN:  return TYPE_FIRE;
+        case CE_WEATHER_SAND: return TYPE_ROCK;
+        case CE_WEATHER_HAIL: return TYPE_ICE;
+        }
+    }
+    if (move == MOVE_TERRAIN_PULSE && IsGrounded(species))
+    {
+        switch (ce->stage.terrain)
+        {
+        case B_TERRAIN_ELECTRIC: return TYPE_ELECTRIC;
+        case B_TERRAIN_GRASSY:   return TYPE_GRASS;
+        case B_TERRAIN_MISTY:    return TYPE_FAIRY;
+        case B_TERRAIN_PSYCHIC:  return TYPE_PSYCHIC;
+        }
+    }
+    return GetMoveType(move);
+}
+
+// What the weather and the terrain on the stage do to this move of this Pokemon, 1% = 100
+s32 CE_GetStageModifier(const struct ContestEngine *ce, u8 who, u16 move, s16 *weatherMove, s16 *weatherMon, s16 *terrainMove)
+{
+    u16 species = ce->p[who].species;
+    u8 type = StageMoveType(ce, species, move);
+    s32 wMove = 0, wMon = 0, tMove = 0, total;
+
+    switch (ce->stage.weather)
+    {
+    case CE_WEATHER_RAIN:
+        if (type == TYPE_WATER || move == MOVE_THUNDER || move == MOVE_HURRICANE)
+            wMove = PROV_STAGE_MOVE_BIG;
+        else if (type == TYPE_FIRE || move == MOVE_SOLAR_BEAM || move == MOVE_SOLAR_BLADE)
+            wMove = -PROV_STAGE_MOVE_BIG;
+        if (IsOfType(species, TYPE_WATER))
+            wMon = PROV_STAGE_MON_GOOD;
+        else if (IsOfType(species, TYPE_FIRE))
+            wMon = -PROV_STAGE_MON_BAD;
+        break;
+    case CE_WEATHER_SUN:
+        if (type == TYPE_FIRE || move == MOVE_SOLAR_BEAM || move == MOVE_SOLAR_BLADE)
+            wMove = PROV_STAGE_MOVE_BIG;
+        else if (type == TYPE_WATER)
+            wMove = -PROV_STAGE_MOVE_BIG;
+        if (IsOfType(species, TYPE_FIRE) || IsOfType(species, TYPE_GRASS))
+            wMon = PROV_STAGE_MON_GOOD;
+        else if (IsOfType(species, TYPE_ICE))
+            wMon = -PROV_STAGE_MON_BAD;
+        break;
+    case CE_WEATHER_SAND:
+        if (type == TYPE_ROCK)
+            wMove = PROV_STAGE_MOVE_SMALL;
+        if (IsOfType(species, TYPE_ROCK) || IsOfType(species, TYPE_GROUND) || IsOfType(species, TYPE_STEEL))
+            wMon = PROV_STAGE_MON_GOOD;
+        else
+            wMon = -PROV_STAGE_MON_HURT;
+        break;
+    case CE_WEATHER_HAIL:
+        if (move == MOVE_BLIZZARD)
+            wMove = PROV_STAGE_MOVE_BIG;
+        else if (type == TYPE_ICE)
+            wMove = PROV_STAGE_MOVE_SMALL;
+        if (IsOfType(species, TYPE_ICE))
+            wMon = PROV_STAGE_MON_GOOD;
+        else
+            wMon = -PROV_STAGE_MON_HURT;
+        break;
+    }
+
+    if (IsGrounded(species))
+    {
+        switch (ce->stage.terrain)
+        {
+        case B_TERRAIN_ELECTRIC:
+            if (type == TYPE_ELECTRIC)
+                tMove = PROV_STAGE_MOVE_BIG;
+            break;
+        case B_TERRAIN_GRASSY:
+            if (type == TYPE_GRASS)
+                tMove = PROV_STAGE_MOVE_BIG;
+            else if (move == MOVE_EARTHQUAKE || move == MOVE_BULLDOZE || move == MOVE_MAGNITUDE)
+                tMove = -PROV_STAGE_MOVE_BIG;
+            break;
+        case B_TERRAIN_MISTY:
+            if (type == TYPE_DRAGON)
+                tMove = -PROV_STAGE_MOVE_BIG;
+            else if (type == TYPE_FAIRY)
+                tMove = PROV_STAGE_MOVE_SMALL;
+            break;
+        case B_TERRAIN_PSYCHIC:
+            if (type == TYPE_PSYCHIC)
+                tMove = PROV_STAGE_MOVE_BIG;
+            break;
+        }
+    }
+    // the moves that change the stage are not judged by the stage they find
+    if (CE_GetMoveWeather(move) != CE_WEATHER_NONE || CE_GetMoveTerrain(move) != B_TERRAIN_NONE)
+        wMove = tMove = 0;
+    if (weatherMove != NULL)
+        *weatherMove = wMove;
+    if (weatherMon != NULL)
+        *weatherMon = wMon;
+    if (terrainMove != NULL)
+        *terrainMove = tMove;
+    total = wMove + wMon + tMove;
+    return max(-PROV_STAGE_CAP, min(PROV_STAGE_CAP, total));
+}
+
+// Rock against the performer's types, in quarters (4 = neutral)
+static s32 RockEffectiveness(u16 species)
+{
+    s32 mult = 4;
+    u32 i;
+    for (i = 0; i < 2; i++)
+    {
+        u8 t = gSpeciesInfo[species].types[i];
+        if (i == 1 && t == gSpeciesInfo[species].types[0])
+            break;
+        if (t == TYPE_FIRE || t == TYPE_ICE || t == TYPE_FLYING || t == TYPE_BUG)
+            mult *= 2;
+        else if (t == TYPE_FIGHTING || t == TYPE_GROUND || t == TYPE_STEEL)
+            mult /= 2;
+    }
+    return mult;
+}
+
+// The hazards a rival laid hit the performer once, as it walks onto the stage; returns the efficiency change
+static s32 StepOnHazards(struct ContestEngine *ce, struct CEActionReport *r, u8 who)
+{
+    struct CEParticipant *p = &ce->p[who];
+    s32 eff = 0;
+    u32 h;
+    for (h = 0; h < CE_HAZARD_COUNT; h++)
+    {
+        struct CEHazard *hz = &ce->stage.hazard[h];
+        if (!(hz->pending & (1 << who)))
+            continue;
+        hz->pending &= ~(1 << who);
+        switch (h)
+        {
+        case CE_HAZARD_ROCKS:
+            r->hazardLoss = PROV_ROCKS_LOSS * RockEffectiveness(p->species) / 4;
+            r->hazardHits |= 1 << h;
+            break;
+        case CE_HAZARD_SPIKES:
+            if (!IsGrounded(p->species))
+                break;
+            eff -= PROV_HAZARD_LAYER * hz->layers;
+            r->hazardHits |= 1 << h;
+            break;
+        case CE_HAZARD_TOXIC:
+            if (!IsGrounded(p->species) || IsOfType(p->species, TYPE_STEEL))
+                break;
+            if (IsOfType(p->species, TYPE_POISON))
+            {
+                hz->pending = 0;        // a Poison performer absorbs them, as in battle
+                r->hazardAbsorbed = TRUE;
+                break;
+            }
+            eff -= PROV_HAZARD_LAYER * hz->layers;
+            r->hazardHits |= 1 << h;
+            if ((ce->features & CE_FEAT_CONDITIONS) && ce->stage.terrain != B_TERRAIN_MISTY
+             && p->cond[CE_COND_DESGASTE].level <= hz->layers)
+            {
+                p->cond[CE_COND_DESGASTE].level = hz->layers;
+                p->cond[CE_COND_DESGASTE].actionsLeft = 2;
+            }
+            break;
+        case CE_HAZARD_WEB:
+            if (!IsGrounded(p->species))
+                break;
+            eff -= PROV_WEB_PENALTY;
+            p->initNext -= PROV_WEB_INITIATIVE;
+            r->hazardHits |= 1 << h;
+            break;
+        }
+    }
+    return eff;
+}
+
+// What this move leaves on the stage
+static void ChangeStage(struct ContestEngine *ce, struct CEActionReport *r, u8 who, u16 move)
+{
+    struct CEStage *st = &ce->stage;
+    u8 weather = CE_GetMoveWeather(move), terrain = CE_GetMoveTerrain(move), hazard = CE_GetMoveHazard(move);
+    u32 h;
+
+    // the time left counts down with every action but the one that sets it
+    if (st->weather != CE_WEATHER_NONE && weather == CE_WEATHER_NONE && --st->weatherLeft == 0)
+    {
+        st->weather = CE_WEATHER_NONE;
+        r->weatherEnded = TRUE;
+    }
+    if (st->terrain != B_TERRAIN_NONE && terrain == B_TERRAIN_NONE && --st->terrainLeft == 0)
+    {
+        st->terrain = B_TERRAIN_NONE;
+        r->terrainEnded = TRUE;
+    }
+
+    if (weather != CE_WEATHER_NONE)
+    {
+        st->weather = weather;
+        st->weatherLeft = CE_STAGE_ACTIONS;
+        r->setWeather = weather;
+    }
+    if (terrain != B_TERRAIN_NONE)
+    {
+        st->terrain = terrain;
+        st->terrainLeft = CE_STAGE_ACTIONS;
+        r->setTerrain = terrain;
+    }
+    if (hazard != CE_HAZARD_COUNT)
+    {
+        struct CEHazard *hz = &st->hazard[hazard];
+        if (hz->pending && hz->owner == who)
+            hz->layers = min(hz->layers + 1, sHazardMaxLayers[hazard]);
+        else
+            hz->layers = 1;
+        hz->owner = who;
+        hz->pending = ((1 << CE_PARTICIPANTS) - 1) & ~(1 << who);
+        r->setHazard = hazard;
+    }
+    if (MoveClearsHazards(move))
+    {
+        for (h = 0; h < CE_HAZARD_COUNT; h++)
+        {
+            if (st->hazard[h].pending)
+                r->hazardsCleared = TRUE;
+            st->hazard[h].pending = 0;
+        }
+        if (move == MOVE_DEFOG && st->terrain != B_TERRAIN_NONE)
+        {
+            st->terrain = B_TERRAIN_NONE;
+            r->terrainEnded = TRUE;
+        }
+    }
+}
+
 static s32 ConditionPenalty(const struct CEParticipant *p, u8 cond)
 {
     s32 v = p->cond[cond].level * sConditionPenalty[cond];
@@ -281,6 +599,7 @@ void CE_Init(struct ContestEngine *ce, u8 category, u8 rank, u32 seed)
     ce->round = 0;
     ce->audience = 0;
     ce->usedCount = 0;
+    memset(&ce->stage, 0, sizeof(ce->stage));
     ce->rng = LocalRandomSeed(seed);
 
     for (i = 0; i < CE_PARTICIPANTS; i++)
@@ -345,6 +664,32 @@ void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
         if (move == MOVE_NONE)
             continue;
         score = CE_GetPABase(move) * 100;
+        score += CE_GetPABase(move) * CE_GetStageModifier(ce, who, move, NULL, NULL, NULL) / 100;
+        // changing the stage is worth it when the rest of the set takes advantage of it
+        if (CE_GetMoveWeather(move) != CE_WEATHER_NONE && CE_GetMoveWeather(move) != ce->stage.weather)
+        {
+            struct CEStage saved = ce->stage;
+            ce->stage.weather = CE_GetMoveWeather(move);
+            for (k = 0; k < MAX_MON_MOVES; k++)
+                if (k != slot && p->moves[k] != MOVE_NONE)
+                    score += CE_GetStageModifier(ce, who, p->moves[k], NULL, NULL, NULL) / 50;
+            ce->stage = saved;
+        }
+        if (CE_GetMoveTerrain(move) != B_TERRAIN_NONE && CE_GetMoveTerrain(move) != ce->stage.terrain)
+        {
+            struct CEStage saved = ce->stage;
+            ce->stage.terrain = CE_GetMoveTerrain(move);
+            for (k = 0; k < MAX_MON_MOVES; k++)
+                if (k != slot && p->moves[k] != MOVE_NONE)
+                    score += CE_GetStageModifier(ce, who, p->moves[k], NULL, NULL, NULL) / 50;
+            ce->stage = saved;
+        }
+        if (CE_GetMoveHazard(move) != CE_HAZARD_COUNT)
+        {
+            const struct CEHazard *hz = &ce->stage.hazard[CE_GetMoveHazard(move)];
+            if (!hz->pending || hz->owner != who || hz->layers < sHazardMaxLayers[CE_GetMoveHazard(move)])
+                score += 60;
+        }
         score += sExcitement[ce->category][GetMoveContestCategory(move)] * 60;
         if (move == p->lastMove)
             score -= 150 + CE_GetPABase(move) * PROV_REPEAT_PENALTY;
@@ -455,6 +800,12 @@ static void TryCondition(struct ContestEngine *ce, struct CEActionReport *r, u8 
     if (mc == NULL || target >= CE_PARTICIPANTS || ce->p[target].shielded || !(ce->features & CE_FEAT_CONDITIONS))
         return;
     t = &ce->p[target];
+    if (ce->stage.terrain == B_TERRAIN_MISTY && IsGrounded(t->species))
+    {
+        r->condTarget = target;
+        r->mistyBlocked = TRUE;
+        return;
+    }
     // R = 5 + ((0.7 P + 0.3 S) / 255 x 25), 5%..30%; final chance = base x (1 - R)
     res = 500 + (7 * t->feat[sConditionFeats[mc->condition][0]] + 3 * t->feat[sConditionFeats[mc->condition][1]]) * 2500 / (10 * 255);
     res = max(500, min(3000, res));
@@ -575,6 +926,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     memset(r, 0, sizeof(*r));
     r->actor = who;
     r->condTarget = 0xFF;
+    r->setHazard = CE_HAZARD_COUNT;
     move = p->moves[p->moveSlot];
     r->move = move;
     cat = GetMoveContestCategory(move);
@@ -596,7 +948,13 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
 
     // 2. execution and appeal
     r->paBase = CE_GetPABase(move);
+    // "better when the audience is excited": the weather and terrain moves among others
+    if (GetMoveContestEffect(move) == CONTEST_EFFECT_BETTER_WHEN_AUDIENCE_EXCITED)
+        r->paBase += ce->audience / 2;
     mod = Efficiency(p, move, action, &condPart);
+    // the stage: the hazards laid by the rivals, then the weather and the terrain
+    condPart += StepOnHazards(ce, r, who);
+    condPart += CE_GetStageModifier(ce, who, move, &r->weatherMove, &r->weatherMon, &r->terrainMove);
     if ((ce->features & CE_FEAT_NERVES) && CE_Roll(ce, p->nerv * 100 / PROV_SLIP_DIV))
     {
         r->slip = TRUE;
@@ -610,6 +968,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         r->repeatPenalty = pa * PROV_REPEAT_PENALTY / 100;
         pa -= r->repeatPenalty;
     }
+    pa -= r->hazardLoss;
 
     // 3. combo: a continuation scores it, and a move that is also a starter keeps the chain going
     if (action == CE_ACT_COMBO)
@@ -707,6 +1066,9 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
         r->turnBoost = TRUE;
         break;
     }
+
+    // the stage keeps what the move leaves behind
+    ChangeStage(ce, r, who, move);
 
     // 6. negative condition: on the participant it disturbed, else on the previous one, else the next one
     if (CE_GetMoveCondition(move) != NULL)
@@ -813,4 +1175,27 @@ void CE_Finish(struct ContestEngine *ce)
             }
         }
     }
+}
+
+// ---------------------------------------------------------------- animations
+// Weather Ball and Terrain Pulse read the field of a battle; on the stage they read the stage
+u32 CE_GetAnimWeather(void)
+{
+    switch (gContestEngine->stage.weather)
+    {
+    case CE_WEATHER_RAIN: return B_WEATHER_RAIN_NORMAL;
+    case CE_WEATHER_SUN:  return B_WEATHER_SUN_NORMAL;
+    case CE_WEATHER_SAND: return B_WEATHER_SANDSTORM;
+    case CE_WEATHER_HAIL: return B_WEATHER_HAIL;
+    }
+    return B_WEATHER_NONE;
+}
+
+u8 CE_GetAnimTerrain(void)
+{
+    const struct ContestEngine *ce = gContestEngine;
+    u8 actor = ce->order[ce->nextActor > 0 ? ce->nextActor - 1 : 0];
+    if (!IsGrounded(ce->p[actor].species))
+        return B_TERRAIN_NONE;
+    return ce->stage.terrain;
 }

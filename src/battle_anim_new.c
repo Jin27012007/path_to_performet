@@ -1,5 +1,6 @@
 #include "global.h"
 #include "battle_anim.h"
+#include "contest_engine.h"
 #include "item_menu_icons.h"
 #include "sprite.h"
 #include "random.h"
@@ -8242,7 +8243,9 @@ void AnimTask_ShellSideArm(u8 taskId)
 
 void AnimTask_TerrainPulse(u8 taskId)
 {
-    if (IsAnyTerrainAffected(gBattleAnimAttacker, GetBattlerAbility(gBattleAnimAttacker), GetBattlerHoldEffect(gBattleAnimAttacker), gFieldTimers.terrain))
+    if (gContestEngine != NULL)
+        gBattleAnimArgs[0] = CE_GetAnimTerrain() ? gBattleTerrainInfo[CE_GetAnimTerrain()].type : 0;
+    else if (IsAnyTerrainAffected(gBattleAnimAttacker, GetBattlerAbility(gBattleAnimAttacker), GetBattlerHoldEffect(gBattleAnimAttacker), gFieldTimers.terrain))
         gBattleAnimArgs[0] = gBattleTerrainInfo[gFieldTimers.terrain].type;
     else
         gBattleAnimArgs[0] = 0;
