@@ -39,6 +39,8 @@ EWRAM_DATA struct ContestEngine *gContestEngine = NULL;
 #define PROV_TURN_ORDER_BOOST       10      // "+10 e um impulso moderado"
 #define PROV_SLIP_DIV               3       // slip chance = nervousness / 3 (%)
 #define PROV_SLIP_PENALTY           2000    // -20% efficiency
+#define PROV_LOW_CONFIDENCE         50      // under half of the Confianca bar...
+#define PROV_CONFIDENCE_SLIP        50      // ... +0.5% slip chance per point missing (max +25%)
 #define PROV_NERV_PER_POINT         15      // per interference point, reduced by Estabilidade
 #define PROV_ESTAB_PER_POINT        10
 #define PROV_WORSEN_NERV            20
@@ -580,6 +582,16 @@ static s32 ConditionPenalty(const struct CEParticipant *p, u8 cond)
     return min(v, COND_CAP);
 }
 
+// Chance of slipping, 1% = 100: nervousness / 3, plus up to +25% when the Confianca bar is under half
+static s32 SlipChance(const struct ContestEngine *ce, u8 who)
+{
+    s32 chance = ce->p[who].nerv * 100 / PROV_SLIP_DIV;
+    s32 conf = CE_GetConfidence(ce, who);
+    if (conf < PROV_LOW_CONFIDENCE)
+        chance += (PROV_LOW_CONFIDENCE - conf) * PROV_CONFIDENCE_SLIP;
+    return chance;
+}
+
 // Efficiency modifier of an action, 1% = 100: characteristics + training + Nature, capped -15%..+20%;
 // condition penalties come after, each on its own component (max -25% per component).
 static s32 Efficiency(const struct CEParticipant *p, u16 move, u8 action, s32 *condPart)
@@ -1046,7 +1058,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
     // the stage: the hazards laid by the rivals, then the weather and the terrain
     condPart += StepOnHazards(ce, r, who);
     condPart += CE_GetStageModifier(ce, who, move, &r->weatherMove, &r->weatherMon, &r->terrainMove);
-    if ((ce->features & CE_FEAT_NERVES) && CE_Roll(ce, CEAb_SlipChance(ce, who, move, p->nerv * 100 / PROV_SLIP_DIV)))
+    if ((ce->features & CE_FEAT_NERVES) && CE_Roll(ce, CEAb_SlipChance(ce, who, move, SlipChance(ce, who))))
     {
         if (CEAb_AvoidSlip(ce, r, who))     // Sturdy
         {
