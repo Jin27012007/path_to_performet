@@ -703,6 +703,13 @@ void CE_BeginContest(struct ContestEngine *ce)
 }
 
 // ---------------------------------------------------------------- AI
+static s32 SlipChance(const struct ContestEngine *ce, u8 who);
+
+#define PROV_AI_RISKY_PA        4       // moves the AI sees as risky when it is shaken
+#define PROV_AI_RISK_AVERSION   4       // score lost per missing point of Confianca, on a risky move
+#define PROV_AI_SHIELD_WISH     3       // score gained per missing point, on a protecting move
+#define PROV_AI_SHAKY_START     40      // opening a combo while shaky: the continuation may fail
+
 void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
 {
     struct CEParticipant *p = &ce->p[who];
@@ -758,6 +765,23 @@ void CE_ChooseForAI(struct ContestEngine *ce, u8 who)
                     if (k != slot && MoveContinuesKey(p->moves[k], CE_GetComboKey(move)))
                         score += 80;
             break;
+        }
+        // a shaken performer plays safe: the expected slip, then risk aversion under half of the bar
+        if (ce->features & CE_FEAT_NERVES)
+        {
+            s32 slip = CEAb_SlipChance(ce, who, move, SlipChance(ce, who));
+            s32 conf = CE_GetConfidence(ce, who);
+            score -= CE_GetPABase(move) * 100 * PROV_SLIP_PENALTY / 10000 * slip / 10000;
+            if (conf < PROV_LOW_CONFIDENCE)
+            {
+                s32 missing = PROV_LOW_CONFIDENCE - conf;
+                if (CE_GetPABase(move) >= PROV_AI_RISKY_PA)
+                    score -= missing * PROV_AI_RISK_AVERSION;
+                if (gContestEffects[GetMoveContestEffect(move)].effectType == CONTEST_EFFECT_TYPE_AVOID_STARTLE)
+                    score += missing * PROV_AI_SHIELD_WISH;
+                if (CE_GetAction(ce, who, move) == CE_ACT_START && (p->foco < PROV_LOW_FOCUS || conf < PROV_LOW_CONFIDENCE / 2))
+                    score -= PROV_AI_SHAKY_START;
+            }
         }
         score += CE_Rand(ce, 90);
         if (score > best)
