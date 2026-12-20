@@ -73,7 +73,8 @@ static const struct BgTemplate sBgTemplates[] =
 {
     { .bg = 0, .charBaseIndex = 0, .mapBaseIndex = 24, .screenSize = 0, .paletteMode = 0, .priority = 0, .baseTile = 0 },
     { .bg = 1, .charBaseIndex = 2, .mapBaseIndex = 30, .screenSize = 2, .paletteMode = 0, .priority = 1, .baseTile = 0 },
-    { .bg = 2, .charBaseIndex = 0, .mapBaseIndex = 28, .screenSize = 0, .paletteMode = 0, .priority = 1, .baseTile = 0 },
+    // the interface is above the animation layer, as in the original: effects only show on the stage
+    { .bg = 2, .charBaseIndex = 0, .mapBaseIndex = 28, .screenSize = 0, .paletteMode = 0, .priority = 0, .baseTile = 0 },
     { .bg = 3, .charBaseIndex = 0, .mapBaseIndex = 26, .screenSize = 0, .paletteMode = 0, .priority = 3, .baseTile = 0 },
 };
 
