@@ -5,6 +5,7 @@
 #include "battle.h"
 #include "battle_anim.h"
 #include "contest.h"
+#include "contest_engine.h"
 #include "contest_link.h"
 #include "data.h"
 #include "decompress.h"
@@ -1141,6 +1142,12 @@ static void SetupContestGpuRegs(void)
 void LoadContestBgAfterMoveAnim(void)
 {
     s32 i;
+
+    if (gContestEngine != NULL)     // the new Contest engine has its own stage
+    {
+        CE_RestoreStageAfterMoveAnim();
+        return;
+    }
 
     DecompressDataWithHeaderVram(gContestInterfaceGfx, (void *)VRAM);
     DecompressDataWithHeaderVram(gContestAudienceGfx, (void *)(BG_SCREEN_ADDR(4)));

@@ -230,5 +230,6 @@ u8 CE_GetNatureFavored(u8 nature);
 u8 CE_GetNatureHindered(u8 nature);
 
 void StartContestEngine(void);
+void CE_RestoreStageAfterMoveAnim(void);
 
 #endif // GUARD_CONTEST_ENGINE_H

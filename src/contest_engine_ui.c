@@ -4,6 +4,9 @@
 // were generated from the original art; the original judge sits in the middle.
 // The screen only shows and collects choices; every rule lives in src/contest_engine.c.
 #include "global.h"
+#include "battle.h"
+#include "battle_anim.h"
+#include "battle_gfx_sfx_util.h"
 #include "bg.h"
 #include "contest.h"
 #include "contest_engine.h"
@@ -30,6 +33,8 @@
 #include "text.h"
 #include "trainer_pokemon_sprites.h"
 #include "window.h"
+#include "data.h"
+#include "util.h"
 #include "constants/rgb.h"
 #include "constants/songs.h"
 
@@ -62,9 +67,12 @@ enum { LAYOUT_STAGE, LAYOUT_MENU, LAYOUT_RESULTS };
 #define TAG_CE_SYMBOLS      0xCE10
 #define TAG_CE_APPLAUSE     0xCE20
 
+// same VRAM layout as the original Contest, because the move animations write to it directly:
+// BG1 (char base 2, map 30, 32x64) is the animation layer, BG3 (map 26, tiles from 256) the stage
 static const struct BgTemplate sBgTemplates[] =
 {
-    { .bg = 0, .charBaseIndex = 0, .mapBaseIndex = 30, .screenSize = 0, .paletteMode = 0, .priority = 0, .baseTile = 0 },
+    { .bg = 0, .charBaseIndex = 0, .mapBaseIndex = 24, .screenSize = 0, .paletteMode = 0, .priority = 0, .baseTile = 0 },
+    { .bg = 1, .charBaseIndex = 2, .mapBaseIndex = 30, .screenSize = 2, .paletteMode = 0, .priority = 1, .baseTile = 0 },
     { .bg = 2, .charBaseIndex = 0, .mapBaseIndex = 28, .screenSize = 0, .paletteMode = 0, .priority = 1, .baseTile = 0 },
     { .bg = 3, .charBaseIndex = 0, .mapBaseIndex = 26, .screenSize = 0, .paletteMode = 0, .priority = 3, .baseTile = 0 },
 };
@@ -120,8 +128,9 @@ static const u8 sColorPink[]     = { TEXT_COLOR_TRANSPARENT, TC_LIGHT_RED, TC_NA
 static const u8 sColorMint[]     = { TEXT_COLOR_TRANSPARENT, TC_LIGHT_GREEN, TC_NAVY };
 
 // stage drawn with SpriteCook from the original one (dev_scripts/contest_engine/convert_art.py):
-// 18x14 tiles in tiles 256-511, palettes 11-14
-#define STAGE_PAL   11
+// 18x14 tiles in tiles 256-511, palettes 9-12 (1 and 14 are taken by the move animations)
+#define STAGE_PAL           9
+#define STAGE_PAL_SOURCE    11  // palette numbers stored in stage.bin
 static const u32 sStageGfx[] = INCBIN_U32("graphics/contest_engine/stage_tiles.4bpp");
 static const u16 sStageTilemap[] = INCBIN_U16("graphics/contest_engine/stage.bin");
 static const u16 sStagePal[] = INCBIN_U16("graphics/contest_engine/stage.gbapal");
@@ -133,8 +142,7 @@ static const u32 sJudgeYoungGfx[] = INCBIN_U32("graphics/contest_engine/judge_yo
 static const u16 sJudgeYoungPal[] = INCBIN_U16("graphics/contest_engine/judge_young.gbapal");
 static const s16 sJudgeX[CE_JUDGES] = { 26, 73, 120 };
 #define JUDGE_Y     52
-#define PERFORMER_X 100
-#define PERFORMER_Y 88
+#define TAG_CE_RESERVED     0xCE30  // OBJ palettes 0-3: the performer uses 2, as in battle animations
 
 static const struct OamData sOam_Judge =
 {
@@ -260,7 +268,11 @@ enum
     ST_CHOOSE_MOVE,
     ST_SEALED,
     ST_ACTION,
+    ST_SLIDE_IN,
+    ST_MOVE_NAME,
+    ST_MOVE_ANIM,
     ST_ACTION_MESSAGES,
+    ST_SLIDE_OUT,
     ST_ROUND_END,
     ST_RESULTS,
     ST_RESULTS_WAIT,
@@ -281,7 +293,9 @@ struct CEScreen
     bool8 hall;
     u8 toContest[CE_PARTICIPANTS];
     u8 picSpriteId;
-    u16 picSpecies;
+    u8 timer;
+    u8 flashWho;            // card that shows the result tag of the last action
+    bool8 hasComment;
     u8 judgeSpriteIds[CE_JUDGES];
     u8 symbolSpriteIds[CE_JUDGES];
     u8 applauseSpriteId;
@@ -450,6 +464,8 @@ static u8 *FormatPA(u8 *dst, s32 v)
 static void CreateStageSprites(void)
 {
     u32 j;
+    for (j = 0; j < 4; j++)
+        AllocSpritePalette(TAG_CE_RESERVED + j);
     LoadSpriteSheet(&sSheet_JudgeWoman);
     LoadCompressedSpriteSheet(&sSheet_Judge);
     LoadSpriteSheet(&sSheet_JudgeYoung);
@@ -561,7 +577,21 @@ static void DrawCard(u8 i)
 
     // one status, by priority: combo, a condition, nervousness
     FillWindowPixelBuffer(WIN_STAT0 + i, PIXEL_FILL(0));
-    if (p->combo.active)
+    if (i == sScreen->flashWho && sScreen->report.comboBonus)
+    {
+        s = StringCopy(sScreen->buffer, COMPOUND_STRING("COMBO +"));
+        FormatPA(s, sScreen->report.comboBonus);
+        Print(WIN_STAT0 + i, FONT_NARROW, sScreen->buffer, 2, 1, sColorGreen);
+    }
+    else if (i == sScreen->flashWho && sScreen->report.repeatPenalty)
+    {
+        Print(WIN_STAT0 + i, FONT_NARROW, COMPOUND_STRING("Repetido"), 2, 1, sColorRed);
+    }
+    else if (i == sScreen->flashWho && sScreen->report.slip)
+    {
+        Print(WIN_STAT0 + i, FONT_NARROW, COMPOUND_STRING("Tropeçou"), 2, 1, sColorRed);
+    }
+    else if (p->combo.active)
     {
         Print(WIN_STAT0 + i, FONT_NARROW, COMPOUND_STRING("COMBO"), 2, 1, sColorGreen);
     }
@@ -611,25 +641,106 @@ static void PutCardWindows(u8 count)
     }
 }
 
-static void ShowPerformer(u8 who)
+// The performer is shown from behind, facing the judges, exactly as the original Contest builds it,
+// so that the battle animations can use it as their attacker (battler 2, OBJ palette 2).
+static void SpriteCB_PerformerSlideIn(struct Sprite *sprite)
+{
+    if (sprite->x2 > 0)
+        sprite->x2 = max(0, sprite->x2 - 6);
+    else
+        sprite->callback = SpriteCallbackDummy;
+}
+
+static void SpriteCB_PerformerSlideOut(struct Sprite *sprite)
+{
+    sprite->x2 -= 8;
+    if (sprite->x + sprite->x2 < -32)
+    {
+        sprite->invisible = TRUE;
+        sprite->callback = SpriteCallbackDummy;
+    }
+}
+
+static void SetMoveAnimAttacker(u8 who)
 {
     struct CEParticipant *p = &gContestEngine->p[who];
-    if (sScreen->picSpriteId != SPRITE_NONE && sScreen->picSpecies == p->species)
-        return;
-    if (sScreen->picSpriteId != SPRITE_NONE)
-        FreeAndDestroyMonPicSprite(sScreen->picSpriteId);
-    sScreen->picSpriteId = CreateMonPicSprite(p->species, p->isShiny, p->personality, TRUE, PERFORMER_X, PERFORMER_Y, 15, TAG_NONE);
-    sScreen->picSpecies = p->species;
-    if (sScreen->picSpriteId != SPRITE_NONE)
-        gSprites[sScreen->picSpriteId].oam.priority = 2;  // in front of the judges, behind the boxes
+    memset(gContestResources->moveAnim, 0, sizeof(*gContestResources->moveAnim));
+    gContestResources->moveAnim->contestant = who;
+    gContestResources->moveAnim->species = p->species;
+    gContestResources->moveAnim->personality = p->personality;
+    gContestResources->moveAnim->isShiny = p->isShiny;
 }
 
 static void HidePerformer(void)
 {
     if (sScreen->picSpriteId != SPRITE_NONE)
-        FreeAndDestroyMonPicSprite(sScreen->picSpriteId);
+    {
+        FreeSpriteOamMatrix(&gSprites[sScreen->picSpriteId]);
+        DestroySprite(&gSprites[sScreen->picSpriteId]);
+    }
     sScreen->picSpriteId = SPRITE_NONE;
-    sScreen->picSpecies = SPECIES_NONE;
+}
+
+static void ShowPerformer(u8 who, bool8 slideIn)
+{
+    struct CEParticipant *p = &gContestEngine->p[who];
+    struct Sprite *sprite;
+    u8 id;
+    HidePerformer();
+    SetMoveAnimAttacker(who);
+    HandleLoadSpecialPokePic(FALSE, gMonSpritesGfxPtr->spritesGfx[B_POSITION_PLAYER_LEFT], p->species, p->personality);
+    LoadPalette(GetMonSpritePalFromSpeciesAndPersonality(p->species, p->isShiny, p->personality), OBJ_PLTT_ID(2), PLTT_SIZE_4BPP);
+    SetMultiuseSpriteTemplateToPokemon(p->species, B_POSITION_PLAYER_LEFT);
+    id = CreateSprite(&gMultiuseSpriteTemplate, 112, GetBattlerSpriteFinal_Y(2, p->species, FALSE), 30);
+    sprite = &gSprites[id];
+    sprite->oam.paletteNum = 2;
+    sprite->oam.priority = 2;  // in front of the judges, behind the boxes
+    sprite->subpriority = GetBattlerSpriteSubpriority(2);
+    sprite->data[0] = sprite->oam.paletteNum;
+    sprite->data[2] = p->species;
+    sprite->affineAnims = (p->species != SPECIES_UNOWN) ? gAffineAnims_BattleSpriteContest : gAffineAnims_BattleSpriteOpponentSide;
+    StartSpriteAffineAnim(sprite, BATTLER_AFFINE_NORMAL);
+    sprite->callback = SpriteCallbackDummy;
+    if (slideIn)
+    {
+        sprite->x2 = 120;
+        sprite->callback = SpriteCB_PerformerSlideIn;
+    }
+    sScreen->picSpriteId = id;
+    gBattlerSpriteIds[B_BATTLER_2] = id;
+}
+
+// the move's own battle animation, played on the stage
+static void StartMoveAnimation(u8 who, u16 move)
+{
+    struct Sprite *target = &gSprites[gBattlerSpriteIds[B_BATTLER_3]];
+    SetMoveAnimAttacker(who);
+    ClearBattleAnimationVars();
+    switch (move)
+    {
+    case MOVE_RETURN:      gAnimFriendship = MAX_FRIENDSHIP; break;
+    case MOVE_FRUSTRATION: gAnimFriendship = 0; break;
+    case MOVE_SOLAR_BEAM:
+    case MOVE_RAZOR_WIND:
+    case MOVE_SKULL_BASH:
+    case MOVE_SKY_ATTACK:  gAnimMoveTurn = 1; break;  // the release only
+    }
+    target->x2 = target->y2 = 0;
+    target->x = GetBattlerSpriteCoord(B_BATTLER_3, BATTLER_COORD_X);
+    target->y = GetBattlerSpriteCoord(B_BATTLER_3, BATTLER_COORD_Y);
+    target->invisible = TRUE;
+    gBattlerAttacker = B_BATTLER_2;
+    // the effect goes towards the panel (upper left), or stays on the performer
+    gBattlerTarget = (GetMoveTarget(move) == TARGET_USER) ? B_BATTLER_2 : B_BATTLER_3;
+    DoMoveAnim(move);
+}
+
+// after an animation that changed the background (LoadContestBgAfterMoveAnim calls this)
+void CE_RestoreStageAfterMoveAnim(void)
+{
+    LoadBgTiles(3, sStageGfx, sizeof(sStageGfx), 256);
+    CopyBgTilemapBufferToVram(3);
+    LoadPalette(sStagePal, BG_PLTT_ID(STAGE_PAL), 4 * PLTT_SIZE_4BPP);
 }
 
 // ---------------------------------------------------------------- message box
@@ -655,10 +766,16 @@ static void WrapMessage(u8 *dst, const u8 *src)
     u32 lines = 1, n;
     u8 *start = dst;
 
+    bool8 forceBreak = FALSE;
+
     while (*src != EOS)
     {
         while (*src == CHAR_SPACE || *src == CHAR_NEWLINE)
+        {
+            if (*src == CHAR_NEWLINE)
+                forceBreak = TRUE;      // an explicit line break is kept
             src++;
+        }
         if (*src == EOS)
             break;
         for (n = 0; *src != EOS && *src != CHAR_SPACE && *src != CHAR_NEWLINE && n < sizeof(word) - 1; n++)
@@ -668,7 +785,7 @@ static void WrapMessage(u8 *dst, const u8 *src)
             s32 w = GetStringWidth(FONT_NORMAL, word, 0);
             if (dst != start)
             {
-                if (lineW + spaceW + w > MSG_WIDTH)
+                if (forceBreak || lineW + spaceW + w > MSG_WIDTH)
                 {
                     *dst++ = (lines % 2 == 0) ? CHAR_PROMPT_CLEAR : CHAR_NEWLINE;
                     lines++;
@@ -682,6 +799,7 @@ static void WrapMessage(u8 *dst, const u8 *src)
             }
             dst = StringCopy(dst, word);
             lineW += w;
+            forceBreak = FALSE;
         }
     }
     *dst = EOS;
@@ -752,7 +870,7 @@ static void DrawMoveMenu(void)
         PrintRight(WIN_MINFO, FONT_NORMAL, sScreen->buffer, 142, 0, sColorWhite);
 
         if (move == p->lastMove)
-            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Repetido: perde metade dos PA!"), 2, 0, sColorPink);
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Repetido: metade dos PA!"), 2, 0, sColorPink);
         else if (CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, move))
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("COMBO! Continua a sequência."), 2, 0, sColorMint);
         else if (CE_GetComboKey(move))
@@ -821,153 +939,87 @@ static u8 *AppendJudgeNames(u8 *s, u8 mask)
     return s;
 }
 
+// The move name comes first; after the animation, one short page with the points and the reaction
+// that mattered most. The rest (combo opened, who liked what) is shown by the cards, the bubbles,
+// the APPLAUSE meter and the sounds.
 static void BuildActionMessages(const struct CEActionReport *r)
 {
     struct ContestEngine *ce = gContestEngine;
     u8 *b = sScreen->buffer, *s;
     u8 cat = CE_GetMoveCategory(r->move);
-    u8 done = 0;
+    u8 best = 0xFF, mask = 0, theme = 0;
     u32 j, k;
     sScreen->msgCount = 0;
     sScreen->msgIndex = 0;
 
-    // "X usou MOVE!" and what the move did to the sequence
     s = AppendName(b, r->actor);
     s = StringCopy(s, COMPOUND_STRING(" usou "));
     s = StringCopy(s, GetMoveName(r->move));
-    s = StringCopy(s, COMPOUND_STRING("!"));
-    switch (r->comboEvent)
-    {
-    case CE_COMBO_EVENT_PREPARED:    s = StringCopy(s, COMPOUND_STRING("\nAbriu um combo!")); break;
-    case CE_COMBO_EVENT_FINISHED:    s = StringCopy(s, COMPOUND_STRING("\nCOMBO!")); break;
-    case CE_COMBO_EVENT_LOST_THREAD: s = StringCopy(s, COMPOUND_STRING("\nPerdeu o fio do combo!")); break;
-    case CE_COMBO_EVENT_ABANDONED:   s = StringCopy(s, COMPOUND_STRING("\nLargou o combo anterior.")); break;
-    }
-    AddMessage(b);
-    if (r->slip)
-        AddMessage(COMPOUND_STRING("O nervosismo atrapalhou a execução!"));
-
-    // appeal points, with where they came from; the cards are refreshed on this message
-    sScreen->paMsgIndex = sScreen->msgCount;
-    s = AppendName(b, r->actor);
-    s = StringCopy(s, COMPOUND_STRING(" ganhou "));
-    s = FormatPA(s, r->paGained);
-    s = StringCopy(s, COMPOUND_STRING(" PA!\nGolpe "));
-    s = FormatPA(s, r->paMove);
-    if (r->repeatPenalty)
-    {
-        s = StringCopy(s, COMPOUND_STRING(", repetido -"));
-        s = FormatPA(s, r->repeatPenalty);
-    }
-    if (r->comboBonus)
-    {
-        s = StringCopy(s, COMPOUND_STRING(", combo +"));
-        s = FormatPA(s, r->comboBonus);
-    }
-    if (r->audienceBonus)
-    {
-        s = StringCopy(s, COMPOUND_STRING(", plateia +"));
-        s = FormatPA(s, r->audienceBonus);
-    }
+    StringCopy(s, COMPOUND_STRING("!"));
     AddMessage(b);
 
-    // what the audience thought
-    StringCopy(gStringVar1, sCategoryNames[cat]);
-    StringCopy(gStringVar2, sCategoryNames[ce->category]);
-    s = NULL;
-    if (r->audienceFull)
-        s = StringExpandPlaceholders(b, COMPOUND_STRING("A plateia foi ao delírio! Golpe {STR_VAR_1} num concurso {STR_VAR_2}!"));
-    else if (r->audienceDelta > 0)
-    {
-        // the judges who only liked the theme say it together with the audience
-        u8 theme = 0;
-        for (j = 0; j < CE_JUDGES; j++)
-            if (r->judgeReaction[j] > 0 && r->judgeReason[j] == CE_JR_THEME)
-                theme |= 1 << j;
-        done |= theme;
-        if (theme == 0)
-            s = StringCopy(b, COMPOUND_STRING("A plateia vibrou: é o tema do concurso!"));
-        else if (theme == (1 << CE_JUDGES) - 1)
-            s = StringCopy(b, COMPOUND_STRING("Plateia e jurados: é o tema do concurso!"));
-        else
-        {
-            s = StringCopy(b, COMPOUND_STRING("Plateia"));
-            s = StringCopy(s, (theme & (theme - 1)) ? COMPOUND_STRING(", ") : COMPOUND_STRING(" e "));
-            s = AppendJudgeNames(s, theme);
-            s = StringCopy(s, COMPOUND_STRING(": é o tema do concurso!"));
-        }
-    }
-    else if (r->audienceDelta < 0)
-        s = StringExpandPlaceholders(b, COMPOUND_STRING("A plateia esfriou: golpe {STR_VAR_1} não combina com um concurso {STR_VAR_2}."));
-    if (s != NULL)
-        AddMessage(b);
+    // the points are shown by the card; the text only says what the panel or the audience thought
+    s = b;
 
-    // what each judge thought (one line per reason, judges with the same reason together)
+    // one comment: the audience going wild, else the strongest judge, else the audience's mood
     for (j = 0; j < CE_JUDGES; j++)
     {
-        u8 mask = 0, reason = r->judgeReason[j];
-        if ((done & (1 << j)) || r->judgeReaction[j] == 0 || reason == CE_JR_NONE)
-            continue;
-        for (k = j; k < CE_JUDGES; k++)
-        {
-            if (r->judgeReaction[k] != 0 && r->judgeReason[k] == reason)
-                mask |= 1 << k;
-        }
-        done |= mask;
-        StringCopy(gStringVar1, sCategoryPlurals[cat]);
-        s = AppendJudgeNames(b, mask);
-        s = StringCopy(s, COMPOUND_STRING(": "));
-        StringExpandPlaceholders(s, sJudgeThoughts[reason]);
-        AddMessage(b);
+        if (r->judgeReaction[j] != 0 && r->judgeReason[j] != CE_JR_NONE
+         && (best == 0xFF || abs(r->judgeReaction[j]) > abs(r->judgeReaction[best])))
+            best = j;
+        if (r->judgeReaction[j] > 0 && r->judgeReason[j] == CE_JR_THEME)
+            theme |= 1 << j;
     }
+    if (best != 0xFF)
+        for (k = 0; k < CE_JUDGES; k++)
+            if (r->judgeReaction[k] != 0 && r->judgeReason[k] == r->judgeReason[best])
+                mask |= 1 << k;
+    StringCopy(gStringVar1, sCategoryPlurals[cat]);
+    if (r->audienceFull)
+        s = StringCopy(s, COMPOUND_STRING("A plateia foi ao delírio!"));
+    else if (best != 0xFF && r->judgeReason[best] == CE_JR_THEME && r->audienceDelta > 0)
+        s = StringCopy(s, (theme == (1 << CE_JUDGES) - 1) ? COMPOUND_STRING("Todos amaram: é o tema!") : COMPOUND_STRING("A plateia vibrou: é o tema!"));
+    else if (best != 0xFF)
+    {
+        s = AppendJudgeNames(s, mask);
+        s = StringCopy(s, COMPOUND_STRING(": "));
+        s = StringExpandPlaceholders(s, sJudgeThoughts[r->judgeReason[best]]);
+    }
+    else if (r->audienceDelta > 0)
+        s = StringCopy(s, COMPOUND_STRING("A plateia vibrou: é o tema!"));
+    else if (r->audienceDelta < 0)
+        s = StringCopy(s, COMPOUND_STRING("A plateia esfriou..."));
+    sScreen->hasComment = (s != b);
+    if (sScreen->hasComment)
+        AddMessage(b);
 
-    if (r->shieldUp)
-        AddMessage(COMPOUND_STRING("Está protegido de interferências\nnesta rodada."));
-    if (r->turnBoost)
-        AddMessage(COMPOUND_STRING("Ganhou impulso: age antes na\npróxima rodada."));
-    if (r->worsen)
-        AddMessage(COMPOUND_STRING("Os próximos ficaram nervosos!"));
+    // effects on the others, all in one line
+    s = b;
     for (k = 0; k < CE_PARTICIPANTS; k++)
     {
+        if (!((r->hitMask | r->blockedMask) & (1 << k)))
+            continue;
+        if (s != b)
+            s = StringCopy(s, COMPOUND_STRING(" "));
+        s = AppendName(s, k);
         if (r->blockedMask & (1 << k))
-        {
-            s = AppendName(b, k);
-            StringCopy(s, COMPOUND_STRING(" estava protegido!"));
-            AddMessage(b);
-        }
-        else if (r->hitMask & (1 << k))
-        {
-            s = AppendName(b, k);
-            s = StringCopy(s, COMPOUND_STRING(" foi atrapalhado!"));
-            if (r->brokenMask & (1 << k))
-                s = StringCopy(s, COMPOUND_STRING("\nO combo dele foi rompido!"));
-            AddMessage(b);
-        }
+            s = StringCopy(s, COMPOUND_STRING(" se protegeu!"));
+        else if (r->brokenMask & (1 << k))
+            s = StringCopy(s, COMPOUND_STRING(" perdeu o combo!"));
+        else
+            s = StringCopy(s, COMPOUND_STRING(" se assustou!"));
     }
     if (r->condApplied != CE_COND_NONE)
     {
-        s = AppendName(b, r->condTarget);
-        s = StringCopy(s, COMPOUND_STRING(" ficou com\n"));
+        if (s != b)
+            s = StringCopy(s, COMPOUND_STRING(" "));
+        s = AppendName(s, r->condTarget);
+        s = StringCopy(s, COMPOUND_STRING(": "));
         s = StringCopy(s, sConditionNames[r->condApplied]);
-        s = StringCopy(s, COMPOUND_STRING(" (nível "));
-        s = ConvertIntToDecimalStringN(s, r->condLevel, STR_CONV_MODE_LEFT_ALIGN, 1);
-        StringCopy(s, COMPOUND_STRING(")!"));
-        AddMessage(b);
+        s = StringCopy(s, COMPOUND_STRING("!"));
     }
-    else if (r->condResisted && r->condTarget < CE_PARTICIPANTS)
-    {
-        s = AppendName(b, r->condTarget);
-        StringCopy(s, COMPOUND_STRING(" resistiu à condição."));
+    if (s != b)
         AddMessage(b);
-    }
-    if (r->condRecovered)
-    {
-        s = AppendName(b, r->actor);
-        s = StringCopy(s, COMPOUND_STRING(" se livrou de\n"));
-        s = StringCopy(s, sConditionNames[r->condRecovered]);
-        StringCopy(s, COMPOUND_STRING("."));
-        AddMessage(b);
-    }
 }
 
 // ---------------------------------------------------------------- results
@@ -1041,9 +1093,55 @@ static void CB2_ContestEngine(void)
 
 static void VBlankCB_ContestEngine(void)
 {
+    // the move animations scroll BG1/BG3 and use the windows through these globals
+    SetGpuReg(REG_OFFSET_BG0HOFS, gBattle_BG0_X);
+    SetGpuReg(REG_OFFSET_BG0VOFS, gBattle_BG0_Y);
+    SetGpuReg(REG_OFFSET_BG1HOFS, gBattle_BG1_X);
+    SetGpuReg(REG_OFFSET_BG1VOFS, gBattle_BG1_Y);
+    SetGpuReg(REG_OFFSET_BG2HOFS, gBattle_BG2_X);
+    SetGpuReg(REG_OFFSET_BG2VOFS, gBattle_BG2_Y);
+    SetGpuReg(REG_OFFSET_BG3HOFS, gBattle_BG3_X);
+    SetGpuReg(REG_OFFSET_BG3VOFS, gBattle_BG3_Y);
+    SetGpuReg(REG_OFFSET_WIN0H, gBattle_WIN0H);
+    SetGpuReg(REG_OFFSET_WIN0V, gBattle_WIN0V);
+    SetGpuReg(REG_OFFSET_WIN1H, gBattle_WIN1H);
+    SetGpuReg(REG_OFFSET_WIN1V, gBattle_WIN1V);
     LoadOam();
     ProcessSpriteCopyRequests();
     TransferPlttBuffer();
+    ScanlineEffect_InitHBlankDmaTransfer();
+}
+
+// what the battle animation code expects to find when it runs outside a battle
+static void SetupMoveAnimations(void)
+{
+    gContestResources = AllocZeroed(sizeof(*gContestResources));
+    gContestResources->moveAnim = AllocZeroed(sizeof(*gContestResources->moveAnim));
+    gBattleAnimBgTileBuffer = AllocZeroed(0x2000);
+    gBattleAnimBgTilemapBuffer = AllocZeroed(BG_SCREEN_SIZE * 2);
+    AllocateMonSpritesGfx();
+    FREE_AND_SET_NULL(gMonSpritesGfxPtr->firstDecompressed);
+    gMonSpritesGfxPtr->firstDecompressed = AllocZeroed(0x4000);
+    gBattleTypeFlags = 0;
+    gBattlersCount = MAX_BATTLERS_COUNT;
+    gBattlerPositions[B_BATTLER_0] = B_POSITION_PLAYER_LEFT;
+    gBattlerPositions[B_BATTLER_1] = B_POSITION_OPPONENT_LEFT;
+    gBattlerPositions[B_BATTLER_2] = B_POSITION_OPPONENT_RIGHT;
+    gBattlerPositions[B_BATTLER_3] = B_POSITION_PLAYER_RIGHT;
+    gBattlerAttacker = B_BATTLER_2;
+    gBattlerTarget = B_BATTLER_3;
+    gBattle_BG0_X = gBattle_BG0_Y = gBattle_BG1_X = gBattle_BG1_Y = 0;
+    gBattle_BG2_X = gBattle_BG2_Y = gBattle_BG3_X = gBattle_BG3_Y = 0;
+    gBattle_WIN0H = gBattle_WIN0V = gBattle_WIN1H = gBattle_WIN1V = 0;
+}
+
+static void FreeMoveAnimations(void)
+{
+    FreeMonSpritesGfx();
+    TRY_FREE_AND_SET_NULL(gBattleAnimBgTileBuffer);
+    gBattleAnimBgTilemapBuffer = NULL;     // freed with the BG1 tilemap buffer
+    TRY_FREE_AND_SET_NULL(gContestResources->moveAnim);
+    TRY_FREE_AND_SET_NULL(gContestResources);
 }
 
 static void Task_ContestEngine(u8 taskId)
@@ -1057,7 +1155,7 @@ static void Task_ContestEngine(u8 taskId)
         if (!gPaletteFade.active)
         {
             StringCopy(gStringVar1, sCategoryNames[ce->category]);
-            ShowMessage(COMPOUND_STRING("Concurso {STR_VAR_1}! 5 rodadas: escolha um golpe por rodada. Golpes em sequência formam combos!"));
+            ShowMessage(COMPOUND_STRING("Concurso {STR_VAR_1}! 5 rodadas.\nGolpes em sequência fazem combos!"));
             sScreen->state = ST_INTRO;
         }
         break;
@@ -1067,9 +1165,9 @@ static void Task_ContestEngine(u8 taskId)
             // what this rank adds to the previous one
             static const u8 *const sRankNews[] =
             {
-                [CONTEST_RANK_SUPER]  = COMPOUND_STRING("Novo no Super: quem é atrapalhado fica nervoso e pode errar, e cada jurado tem o seu temperamento."),
-                [CONTEST_RANK_HYPER]  = COMPOUND_STRING("Novo no Hyper: alguns golpes causam condições que enfraquecem os rivais."),
-                [CONTEST_RANK_MASTER] = COMPOUND_STRING("Novo no Master: cada jurado tem uma especialidade. Observe as reações!"),
+                [CONTEST_RANK_SUPER]  = COMPOUND_STRING("Super: quem se assusta pode errar, e os jurados têm temperamento."),
+                [CONTEST_RANK_HYPER]  = COMPOUND_STRING("Hyper: alguns golpes enfraquecem os rivais."),
+                [CONTEST_RANK_MASTER] = COMPOUND_STRING("Master: cada jurado tem uma especialidade."),
             };
             if (ce->rank >= CONTEST_RANK_SUPER && ce->rank <= CONTEST_RANK_MASTER && sScreen->msgIndex == 0)
             {
@@ -1082,10 +1180,11 @@ static void Task_ContestEngine(u8 taskId)
         }
         break;
     case ST_ROUND_INTRO:
+        sScreen->flashWho = 0xFF;
         DrawAudience();
         DrawJudges(NULL);
         DrawCards();
-        ShowPerformer(CE_PLAYER);
+        ShowPerformer(CE_PLAYER, FALSE);
         ConvertIntToDecimalStringN(gStringVar1, ce->round + 1, STR_CONV_MODE_LEFT_ALIGN, 1);
         StringCopy(gStringVar2, ce->p[CE_PLAYER].nickname);
         ShowMessage(COMPOUND_STRING("Rodada {STR_VAR_1}! Escolha o golpe de {STR_VAR_2}."));
@@ -1129,7 +1228,7 @@ static void Task_ContestEngine(u8 taskId)
             CE_StartRound(ce);
             sScreen->state = ST_SEALED;
             DrawCards();
-            ShowMessage(COMPOUND_STRING("Escolhas seladas! A ordem da\nrodada está nos cartões."));
+            ShowMessage(COMPOUND_STRING("Vamos lá!"));
         }
         break;
     case ST_SEALED:
@@ -1142,26 +1241,84 @@ static void Task_ContestEngine(u8 taskId)
             sScreen->state = ST_ROUND_END;
             break;
         }
-        ShowPerformer(sScreen->report.actor);
-        PlayCry_Normal(ce->p[sScreen->report.actor].species, 0);
         BuildActionMessages(&sScreen->report);
-        DrawJudges(sScreen->report.judgeReaction);
-        ShowMessage(sScreen->messages[sScreen->msgIndex++]);
+        sScreen->flashWho = sScreen->report.actor;
+        DrawJudges(NULL);
+        ShowPerformer(sScreen->report.actor, TRUE);
+        PlaySE(SE_CONTEST_MONS_TURN);
+        sScreen->state = ST_SLIDE_IN;
+        break;
+    case ST_SLIDE_IN:
+        if (gSprites[sScreen->picSpriteId].callback == SpriteCallbackDummy)
+        {
+            ShowMessage(sScreen->messages[sScreen->msgIndex++]);
+            sScreen->state = ST_MOVE_NAME;
+        }
+        break;
+    case ST_MOVE_NAME:
+        // the animation starts as soon as the move name is written, as in the original
+        if (!IsTextPrinterActiveOnWindow(WIN_MSG))
+        {
+            PlayCry_Normal(ce->p[sScreen->report.actor].species, 0);
+            StartMoveAnimation(sScreen->report.actor, sScreen->report.move);
+            sScreen->state = ST_MOVE_ANIM;
+        }
+        break;
+    case ST_MOVE_ANIM:
+    {
+        const struct CEActionReport *r = &sScreen->report;
+        gAnimScriptCallback();
+        if (gAnimScriptActive)
+            break;
+        memset(gContestResources->moveAnim, 0, sizeof(*gContestResources->moveAnim));
+        // the result, told by the stage first
+        DrawAudience();
+        DrawCards();
+        DrawJudges(r->judgeReaction);
+        if (r->comboBonus)
+            PlaySE(SE_M_HEAL_BELL);
+        else if (r->comboEvent == CE_COMBO_EVENT_PREPARED)
+            PlaySE(SE_EXP_MAX);
+        else if (r->repeatPenalty || r->slip || r->audienceDelta < 0)
+            PlaySE(SE_BOO);
+        else
+            PlaySE(SE_CONTEST_HEART);
+        if (r->audienceFull)
+            PlaySE(SE_M_ENCORE2);
+        if (sScreen->msgIndex < sScreen->msgCount)
+        {
+            ShowMessage(sScreen->messages[sScreen->msgIndex++]);
+        }
+        else
+        {
+            // nothing to say: let the stage speak for a moment
+            sScreen->timer = 40;
+            sScreen->waitingInput = FALSE;
+        }
         sScreen->state = ST_ACTION_MESSAGES;
         break;
+    }
     case ST_ACTION_MESSAGES:
-        if (MessageDone())
+        if (sScreen->timer != 0 && --sScreen->timer != 0)
+            break;
+        if (!sScreen->waitingInput || MessageDone())
         {
-            if (sScreen->msgIndex == sScreen->paMsgIndex)
-            {
-                DrawAudience();
-                DrawCards();
-            }
             if (sScreen->msgIndex < sScreen->msgCount)
+            {
+                if (sScreen->report.hitMask || sScreen->report.condApplied)
+                    PlaySE(SE_CONTEST_CONDITION_LOSE);
                 ShowMessage(sScreen->messages[sScreen->msgIndex++]);
+            }
             else
-                sScreen->state = ST_ACTION;
+            {
+                gSprites[sScreen->picSpriteId].callback = SpriteCB_PerformerSlideOut;
+                sScreen->state = ST_SLIDE_OUT;
+            }
         }
+        break;
+    case ST_SLIDE_OUT:
+        if (gSprites[sScreen->picSpriteId].callback == SpriteCallbackDummy)
+            sScreen->state = ST_ACTION;
         break;
     case ST_ROUND_END:
         CE_EndRound(ce);
@@ -1194,6 +1351,8 @@ static void Task_ContestEngine(u8 taskId)
         {
             HidePerformer();
             DestroyStageSprites();
+            DestroySprite(&gSprites[gBattlerSpriteIds[B_BATTLER_3]]);
+            FreeMoveAnimations();
             FreeAllSpritePalettes();
             ResetSpriteData();
             FreeAllWindowBuffers();
@@ -1217,8 +1376,14 @@ static void CB2_InitContestEngine(void)
     ResetVramOamAndBgCntRegs();
     ResetBgsAndClearDma3BusyFlags(0);
     InitBgsFromTemplates(0, sBgTemplates, ARRAY_COUNT(sBgTemplates));
+    SetupMoveAnimations();
     for (i = 0; i < ARRAY_COUNT(sBgTemplates); i++)
-        SetBgTilemapBuffer(sBgTemplates[i].bg, AllocZeroed(BG_SCREEN_SIZE));
+    {
+        if (sBgTemplates[i].bg == 1)
+            SetBgTilemapBuffer(1, gBattleAnimBgTilemapBuffer);
+        else
+            SetBgTilemapBuffer(sBgTemplates[i].bg, AllocZeroed(BG_SCREEN_SIZE));
+    }
     ResetAllBgsCoordinates();
     ScanlineEffect_Stop();
     ResetTasks();
@@ -1231,6 +1396,12 @@ static void CB2_InitContestEngine(void)
     DecompressDataWithHeaderVram(gContestInterfaceGfx, (void *)BG_CHAR_ADDR(0));
     LoadBgTiles(3, sStageGfx, sizeof(sStageGfx), 256);
     CopyToBgTilemapBuffer(3, sStageTilemap, sizeof(sStageTilemap), 0);
+    {
+        u16 *map = GetBgTilemapBuffer(3);
+        for (i = 0; i < 32 * 32; i++)
+            if (map[i] >> 12 >= STAGE_PAL_SOURCE)
+                map[i] -= (STAGE_PAL_SOURCE - STAGE_PAL) << 12;
+    }
     CopyBgTilemapBufferToVram(3);
     DecompressDataWithHeaderWram(gContestInterfaceTilemap, sScreen->iface);
     LoadPalette(gContestInterfaceAudiencePalette, BG_PLTT_OFFSET, BG_PLTT_SIZE);
@@ -1254,8 +1425,17 @@ static void CB2_InitContestEngine(void)
     DrawAudience();
 
     gTextFlags.canABSpeedUpPrint = TRUE;
-    SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_MODE_0 | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
+    SetGpuReg(REG_OFFSET_BLDCNT, 0);
+    SetGpuReg(REG_OFFSET_BLDALPHA, 0);
+    SetGpuReg(REG_OFFSET_BLDY, 0);
+    SetGpuReg(REG_OFFSET_WININ, WININ_WIN0_ALL | WININ_WIN1_ALL);
+    SetGpuReg(REG_OFFSET_WINOUT, WINOUT_WIN01_ALL | WINOUT_WINOBJ_ALL);
+    SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_MODE_0 | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_WIN0_ON | DISPCNT_WIN1_ON);
+    // the target of the animations: invisible, at the panel
+    gBattlerSpriteIds[B_BATTLER_3] = CreateInvisibleSpriteWithCallback(SpriteCallbackDummy);
+    InitSpriteAffineAnim(&gSprites[gBattlerSpriteIds[B_BATTLER_3]]);
     ShowBg(0);
+    ShowBg(1);
     ShowBg(2);
     ShowBg(3);
     BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
@@ -1281,6 +1461,7 @@ void StartContestEngine(void)
     gContestEngine = AllocZeroed(sizeof(*gContestEngine));
     sScreen = AllocZeroed(sizeof(*sScreen));
     sScreen->state = ST_FADE_IN;
+    sScreen->flashWho = 0xFF;
     sScreen->hall = TRUE;
     SetupHallContest();
     gMain.savedCallback = CB2_ReturnToField;
