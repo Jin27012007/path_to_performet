@@ -154,6 +154,14 @@ bool8 CE_Roll(struct ContestEngine *ce, s32 percentTimes100)
     return (s32)(LocalRandom32(&ce->rng) % 10000) < percentTimes100;
 }
 
+// Confianca: how well the performer holds up on stage, shown like an HP bar (0-100).
+// Foco and Estabilidade keep it up, Nervosismo pulls it down.
+u8 CE_GetConfidence(const struct ContestEngine *ce, u8 who)
+{
+    const struct CEParticipant *p = &ce->p[who];
+    return (p->foco + p->estab + (100 - p->nerv)) / 3;
+}
+
 u8 CE_GetNatureFavored(u8 nature)  { return sNatureTendencies[nature % NUM_NATURES][0]; }
 u8 CE_GetNatureHindered(u8 nature) { return sNatureTendencies[nature % NUM_NATURES][1]; }
 

@@ -112,13 +112,13 @@ static const struct WindowTemplate sWindowTemplates[] =
 enum
 {
     TC_DARK = 1, TC_RED, TC_GREEN, TC_BLUE, TC_YELLOW, TC_LIGHT_GREEN, TC_LIGHT_BLUE,
-    TC_SHADOW, TC_NAVY, TC_DISABLED, TC_LIGHT_RED, TC_WHITE,
+    TC_SHADOW, TC_NAVY, TC_DISABLED, TC_LIGHT_RED, TC_WHITE, TC_BAR_MID, TC_BAR_HIGH,
 };
 static const u16 sTextPal[16] =
 {
     RGB(0, 0, 0), RGB(9, 9, 9), RGB(27, 6, 6), RGB(4, 18, 4), RGB(5, 9, 27), RGB(31, 28, 10),
     RGB(20, 27, 20), RGB(20, 23, 31), RGB(26, 26, 25), RGB(5, 6, 11), RGB(17, 18, 21),
-    RGB(31, 22, 22), RGB(31, 31, 31), RGB(31, 31, 31), RGB(31, 31, 31), RGB(31, 31, 31),
+    RGB(31, 22, 22), RGB(31, 31, 31), RGB(31, 17, 2), RGB(7, 25, 7), RGB(31, 31, 31),
 };
 
 // on the yellow / green boxes and the pink message box
@@ -722,6 +722,22 @@ static void DrawJudges(const s8 *reactions)
 }
 
 // ---------------------------------------------------------------- contestant boxes
+// Confianca, drawn like an HP bar: green, orange under half, red under a fifth
+#define CONF_BAR_X  56
+#define CONF_BAR_Y  5
+#define CONF_BAR_W  38
+static void DrawConfidenceBar(u8 i)
+{
+    u8 win = WIN_NAME0 + i;
+    u32 conf = CE_GetConfidence(gContestEngine, i);
+    u32 fill = (conf * (CONF_BAR_W - 2) + 99) / 100;
+    u8 color = (conf > 50) ? TC_BAR_HIGH : (conf > 20) ? TC_BAR_MID : TC_RED;
+    FillWindowPixelRect(win, PIXEL_FILL(TC_DARK), CONF_BAR_X, CONF_BAR_Y, CONF_BAR_W, 5);
+    FillWindowPixelRect(win, PIXEL_FILL(TC_DISABLED), CONF_BAR_X + 1, CONF_BAR_Y + 1, CONF_BAR_W - 2, 3);
+    if (fill)
+        FillWindowPixelRect(win, PIXEL_FILL(color), CONF_BAR_X + 1, CONF_BAR_Y + 1, fill, 3);
+}
+
 static void DrawCard(u8 i)
 {
     struct ContestEngine *ce = gContestEngine;
@@ -731,7 +747,8 @@ static void DrawCard(u8 i)
 
     FillWindowPixelBuffer(WIN_NAME0 + i, PIXEL_FILL(0));
     Print(WIN_NAME0 + i, FONT_NARROW, p->nickname, 5, 1, sColorDark);
-    // the points stay hidden until the final scoreboard, for suspense
+    // the points stay hidden until the final scoreboard, for suspense; where they were, the confidence bar
+    DrawConfidenceBar(i);
     CopyWindowToVram(WIN_NAME0 + i, COPYWIN_GFX);
 
     // execution position of this round, inside the small square of the box
