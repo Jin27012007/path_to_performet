@@ -1386,9 +1386,15 @@ static void CB2_InitContestEngine(void)
     CopyToBgTilemapBuffer(3, sStageTilemap, sizeof(sStageTilemap), 0);
     {
         u16 *map = GetBgTilemapBuffer(3);
+        u32 x;
         for (i = 0; i < 32 * 32; i++)
             if (map[i] >> 12 >= STAGE_PAL_SOURCE)
                 map[i] -= (STAGE_PAL_SOURCE - STAGE_PAL) << 12;
+        // the stage is 18 tiles wide: repeat its edges so that shaking moves (Earthquake...)
+        // never show the empty part of the map, on either side
+        for (i = 0; i < 32; i++)
+            for (x = 18; x < 32; x++)
+                map[i * 32 + x] = map[i * 32 + (x < 25 ? 17 : 0)];
     }
     CopyBgTilemapBufferToVram(3);
     DecompressDataWithHeaderWram(gContestInterfaceTilemap, sScreen->iface);

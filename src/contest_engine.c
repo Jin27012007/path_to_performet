@@ -691,6 +691,8 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
             Disturb(ce, r, ce->order[k], points);
         break;
     case CONTEST_EFFECT_TYPE_WORSEN:
+        if (!(ce->features & CE_FEAT_NERVES))
+            break;
         for (k = ce->nextActor + 1; k < CE_PARTICIPANTS; k++)
         {
             struct CEParticipant *t = &ce->p[ce->order[k]];
