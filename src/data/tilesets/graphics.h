@@ -899,7 +899,7 @@ const u16 gTilesetPalettes_Contest[][16] =
     INCGFX_U16("data/tilesets/secondary/contest/palettes/15.pal", ".gbapal"),
 };
 
-const u32 gTilesetTiles_ContestStage[] = INCGFX_U32("data/tilesets/secondary/contest_stage/tiles.png", ".4bpp.fastSmol", "-num_tiles 276 -Wnum_tiles");
+const u32 gTilesetTiles_ContestStage[] = INCGFX_U32("data/tilesets/secondary/contest_stage/tiles.png", ".4bpp.fastSmol", "-num_tiles 327 -Wnum_tiles");
 
 const u16 gTilesetPalettes_ContestStage[][16] =
 {

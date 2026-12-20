@@ -6,6 +6,7 @@ it, with carpet aisles. Paints the whole 15x11-block room (240x176 px): `paint(c
 
 Colours are grouped so every 8x8 tile fits one of the 7 BG palettes of a secondary tileset:
 curtains/aisles, wood/emblem, two audience palettes (alternate tiers), one per judge."""
+import os
 from PIL import Image, ImageDraw
 
 W, H = 240, 176
@@ -35,35 +36,81 @@ WING_X0, WING_X1 = 48, 192          # the stage, wings included (columns 3..11)
 FLOOR_Y0, LIP_Y = 32, 96            # rows 2..5, lip at the top of row 6
 TABLE_X0, TABLE_X1 = 72, 168
 
+SPR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sprites')
+
+def _quant(cells, n):
+    """Reduce the opaque colours of some RGBA cells to n shared colours (near-black -> OUT)."""
+    cols = []
+    for c in cells:
+        for p in c.get_flattened_data():
+            if p[3] >= 128 and max(p[:3]) > 24:
+                cols.append(p[:3])
+    strip = Image.new('RGB', (len(cols), 1)); strip.putdata(cols)
+    q = strip.quantize(colors=n, method=Image.Quantize.MAXCOVERAGE)
+    pal = q.getpalette()[:n * 3]; m = dict(zip(cols, (tuple(pal[i * 3:i * 3 + 3]) for i in q.get_flattened_data())))
+    out = []
+    for c in cells:
+        o = Image.new('RGBA', c.size, (0, 0, 0, 0)); po = o.load(); pc = c.load()
+        for y in range(c.height):
+            for x in range(c.width):
+                p = pc[x, y]
+                if p[3] >= 128:
+                    po[x, y] = (OUT if max(p[:3]) <= 24 else m[p[:3]]) + (255,)
+        out.append(o)
+    return out
+
+def _audience():
+    """The 16 people of sprites/audience_back.png (16x16 cells, 2 rows): one colour group per row."""
+    im = Image.open(os.path.join(SPR, 'audience_back.png')).convert('RGBA')
+    rows = [[im.crop((i * 16, r * 16, i * 16 + 16, r * 16 + 16)) for i in range(8)] for r in range(2)]
+    return [_quant(rows[0], AUD_COLOURS), _quant(rows[1], AUD_COLOURS)]
+
+def _judges():
+    """The three judges of sprites/judges_back.png, cut from the generated wall and chairs."""
+    im = Image.open(os.path.join(SPR, 'judges_back.png')).convert('RGBA'); p = im.load()
+    BG = {(165, 151, 128), (43, 42, 56), (88, 86, 101), (64, 72, 86), (54, 46, 50), (88, 75, 69)}
+    out = []
+    for j in range(3):
+        x0 = j * 32; H = 27
+        def kind(x, y):
+            c = p[x0 + x, y]
+            if c[3] < 128 or c[:3] in BG: return 'bg'
+            return 'line' if max(c[:3]) <= 24 else 'fig'
+        fig = {(x, y) for x in range(32) for y in range(2, H) if kind(x, y) == 'fig'}
+        line = {(x, y) for x in range(32) for y in range(2, H) if kind(x, y) == 'line'
+                and any((x + dx, y + dy) in fig for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))}
+        keep = fig | line
+        # holes inside the figure stay: flood the outside from the cell border
+        seen = set(); st = [(x, y) for x in range(32) for y in (0, H - 1)] + [(x, y) for x in (0, 31) for y in range(H)]
+        while st:
+            q = st.pop()
+            if q in seen or q in keep or not (0 <= q[0] < 32 and 0 <= q[1] < H): continue
+            seen.add(q); x, y = q; st += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+        c = Image.new('RGBA', (32, H), (0, 0, 0, 0)); pc = c.load()
+        for y in range(H):
+            for x in range(32):
+                if (x, y) not in seen and (x, y) not in keep and y < 2: continue
+                if (x, y) not in seen: pc[x, y] = p[x0 + x, y]
+        out.append(_quant([c], JUDGE_COLOURS)[0])
+    return out
+
+AUD_COLOURS, JUDGE_COLOURS = 10, 7
+
 def crowd_block(w, h, phase):
-    """Tiers of people seen from behind, 16 px each, alternating the two audience palettes."""
+    """Tiers of people seen from behind, 16 px each, alternating the two audience colour groups."""
+    people = _audience()
     im = Image.new('RGB', (w + 32, h), BACK[0]); d = ImageDraw.Draw(im)
-    def person(x, y, k, pal):
-        hairs, cloths = CROWD[pal]
-        hair = hairs[k % 3]; cloth = cloths[(k * 2 + 1) % 3]; style = (k * 7 + 3) % 5
-        d.pieslice([x - 1, y + 7, x + 12, y + 20], 180, 360, fill=cloth, outline=OUT)
-        d.line([x + 5, y + 10, x + 5, y + 13], fill=OUT)
-        d.ellipse([x + 1, y, x + 10, y + 9], fill=hair, outline=OUT)
-        d.point((x + 1, y + 5), fill=SKIN[1]); d.point((x + 10, y + 5), fill=SKIN[1])
-        d.line([x + 4, y + 9, x + 7, y + 9], fill=SKIN[1])
-        if style == 0:
-            d.chord([x + 1, y, x + 10, y + 7], 180, 360, fill=cloths[(k + 2) % 3], outline=OUT)
-        elif style == 1:
-            d.rectangle([x + 5, y + 8, x + 6, y + 12], fill=hair)
-        elif style == 2:
-            d.ellipse([x + 3, y - 2, x + 8, y + 2], fill=hair, outline=OUT)
-        elif style == 3:
-            d.ellipse([x + 2, y + 1, x + 9, y + 6], fill=SKIN[0]); d.line([x + 2, y + 6, x + 9, y + 6], fill=hair)
     y = 0; t = 0
     while y < h:
-        pal = (t + phase) % 2
+        grp = (t + phase) % 2
         d.rectangle([0, y, w + 31, y + 15], fill=BACK[1]); d.line([0, y, w + 31, y], fill=BACK[2])
-        x = ((t + phase) % 2) * 7 + 2; k = t * 5 + phase * 3
-        while x < w + 32:
-            person(x, y + 2, k, pal)
-            x += 14 if k % 3 else 13; k += 1
         d.rectangle([0, y + 13, w + 31, y + 15], fill=BACK[2])
         d.line([0, y + 13, w + 31, y + 13], fill=BACK[3]); d.line([0, y + 15, w + 31, y + 15], fill=BACK[0])
+        x = ((t + phase) % 2) * 7 - 1; k = t * 5 + phase * 3
+        while x < w + 32:
+            spr = people[grp][(k * 3) % 8]
+            im.paste(spr, (x, y), spr)
+            x += 15 if k % 3 else 14; k += 1
         y += 16; t += 1
     return im.crop((16, 0, 16 + w, h))
 
@@ -154,32 +201,15 @@ def paint(category=0):
 
     # ---- judges' table (row 6 under the lip) and the judges, from behind ----
     d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 135], fill=BACK[0])
-    d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 109], fill=CLOTH_T, outline=OUT)
+    d.rectangle([TABLE_X0, 104, TABLE_X1 - 1, 111], fill=CLOTH_T, outline=OUT)
     d.line([TABLE_X0 + 1, 105, TABLE_X1 - 2, 105], fill=WHITE)
-    d.rectangle([TABLE_X0, 110, TABLE_X1 - 1, 114], fill=CUR[1], outline=OUT)
-    d.line([TABLE_X0 + 1, 110, TABLE_X1 - 2, 110], fill=CUR[2])
-    for x in range(TABLE_X0 + 3, TABLE_X1 - 4, 9):
-        d.rectangle([x, 106, x + 3, 107], fill=WHITE)
-    for j, (hair, hl, coat, cd, collar, style) in enumerate(JUDGES):
-        cx = 92 + j * 28
-        d.rectangle([cx - 9, 121, cx + 8, 134], fill=CUR[1], outline=OUT)        # chair back
-        d.line([cx - 8, 122, cx + 7, 122], fill=CUR[3])
-        d.rounded_rectangle([cx - 10, 114, cx + 9, 125], radius=3, fill=coat, outline=OUT)
-        d.line([cx - 9, 124, cx + 8, 124], fill=cd); d.line([cx, 116, cx, 124], fill=cd)
-        d.line([cx - 2, 114, cx + 1, 114], fill=collar)
-        if style == 'long':
-            d.ellipse([cx - 6, 102, cx + 5, 114], fill=hair, outline=OUT)
-            d.rectangle([cx - 6, 108, cx + 5, 118], fill=hair, outline=OUT)
-            d.line([cx - 3, 104, cx + 1, 104], fill=hl)
-        elif style == 'bald':
-            d.ellipse([cx - 6, 103, cx + 5, 114], fill=SKIN[0], outline=OUT)
-            d.line([cx - 6, 108, cx - 6, 112], fill=hair); d.line([cx + 5, 108, cx + 5, 112], fill=hair)
-            d.line([cx - 5, 112, cx + 4, 112], fill=hl); d.point((cx - 2, 105), fill=WHITE)
-        else:
-            d.ellipse([cx - 6, 102, cx + 5, 114], fill=hair, outline=OUT)
-            d.line([cx - 2, 103, cx + 2, 103], fill=hl)
-            d.point((cx - 7, 108), fill=SKIN[1]); d.point((cx + 6, 108), fill=SKIN[1])
-            d.line([cx - 2, 113, cx + 1, 113], fill=SKIN[1])
+    d.rectangle([TABLE_X0, 112, TABLE_X1 - 1, 118], fill=CUR[1], outline=OUT)
+    d.line([TABLE_X0 + 1, 112, TABLE_X1 - 2, 112], fill=CUR[2])
+    for j, spr in enumerate(_judges()):
+        jx = TABLE_X0 + j * 32
+        d.rectangle([jx + 7, 124, jx + 24, 134], fill=CUR[1], outline=OUT)      # chair back
+        d.line([jx + 8, 125, jx + 23, 125], fill=CUR[3])
+        im.paste(spr, (jx, 104), spr)
     return im
 
 if __name__ == '__main__':
