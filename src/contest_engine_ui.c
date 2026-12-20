@@ -1,7 +1,7 @@
 // Motor de Concursos - screen (240x160), built from the original Contest graphics.
-// Audience and stage (BG3) and the contest interface (BG2: contestant boxes, message box, blue move
-// boxes) are the Emerald ones; the three judges are the original judge sprite in three colours behind
-// one long desk, with the original speech-bubble symbols, and the original APPLAUSE meter.
+// The contest interface (BG2: contestant boxes, message box, blue move boxes), the speech-bubble
+// symbols and the APPLAUSE meter are the Emerald ones. The stage (BG3) and two of the three judges
+// were generated from the original art; the original judge sits in the middle.
 // The screen only shows and collects choices; every rule lives in src/contest_engine.c.
 #include "global.h"
 #include "bg.h"
@@ -58,8 +58,7 @@ enum
 // BG2 layouts
 enum { LAYOUT_STAGE, LAYOUT_MENU, LAYOUT_RESULTS };
 
-#define TAG_CE_JUDGE        0xCE00
-#define TAG_CE_JUDGE_PAL    0xCE01  // + judge
+#define TAG_CE_JUDGE        0xCE00  // + judge (sheet and palette)
 #define TAG_CE_SYMBOLS      0xCE10
 #define TAG_CE_APPLAUSE     0xCE20
 
@@ -120,17 +119,22 @@ static const u8 sColorDisabled[] = { TEXT_COLOR_TRANSPARENT, TC_DISABLED, TC_NAV
 static const u8 sColorPink[]     = { TEXT_COLOR_TRANSPARENT, TC_LIGHT_RED, TC_NAVY };
 static const u8 sColorMint[]     = { TEXT_COLOR_TRANSPARENT, TC_LIGHT_GREEN, TC_NAVY };
 
-// the three judges share the original sprite; only the jacket colours change
-static const u16 sJudgeJacket[CE_JUDGES][2] =
-{
-    { RGB(10, 11, 1), RGB(7, 8, 2) },    // original olive
-    { RGB(19, 6, 7),  RGB(12, 4, 5) },   // maroon
-    { RGB(7, 10, 20), RGB(4, 6, 13) },   // navy
-};
-static const s16 sJudgeX[CE_JUDGES] = { 30, 74, 118 };
-#define JUDGE_Y     36
+// stage drawn with SpriteCook from the original one (dev_scripts/contest_engine/convert_art.py):
+// 18x14 tiles in tiles 256-511, palettes 11-14
+#define STAGE_PAL   11
+static const u32 sStageGfx[] = INCBIN_U32("graphics/contest_engine/stage_tiles.4bpp");
+static const u16 sStageTilemap[] = INCBIN_U16("graphics/contest_engine/stage.bin");
+static const u16 sStagePal[] = INCBIN_U16("graphics/contest_engine/stage.gbapal");
+
+// the panel: two new judges drawn after the original one, at his sides behind one long desk
+static const u32 sJudgeWomanGfx[] = INCBIN_U32("graphics/contest_engine/judge_woman.4bpp");
+static const u16 sJudgeWomanPal[] = INCBIN_U16("graphics/contest_engine/judge_woman.gbapal");
+static const u32 sJudgeYoungGfx[] = INCBIN_U32("graphics/contest_engine/judge_young.4bpp");
+static const u16 sJudgeYoungPal[] = INCBIN_U16("graphics/contest_engine/judge_young.gbapal");
+static const s16 sJudgeX[CE_JUDGES] = { 26, 73, 120 };
+#define JUDGE_Y     52
 #define PERFORMER_X 100
-#define PERFORMER_Y 80
+#define PERFORMER_Y 88
 
 static const struct OamData sOam_Judge =
 {
@@ -144,14 +148,22 @@ static const struct OamData sOam_Applause =
 {
     .shape = SPRITE_SHAPE(64x32), .size = SPRITE_SIZE(64x32), .priority = 2,
 };
-static const struct CompressedSpriteSheet sSheet_Judge    = { gContestJudgeGfx, 0x800, TAG_CE_JUDGE };
+static const struct CompressedSpriteSheet sSheet_Judge    = { gContestJudgeGfx, 0x800, TAG_CE_JUDGE + 1 };
+static const struct SpriteSheet sSheet_JudgeWoman = { sJudgeWomanGfx, 0x800, TAG_CE_JUDGE + 0 };
+static const struct SpriteSheet sSheet_JudgeYoung = { sJudgeYoungGfx, 0x800, TAG_CE_JUDGE + 2 };
+static const struct SpritePalette sPal_Judges[CE_JUDGES] =
+{
+    { sJudgeWomanPal, TAG_CE_JUDGE + 0 },
+    { gContest2Pal,   TAG_CE_JUDGE + 1 },
+    { sJudgeYoungPal, TAG_CE_JUDGE + 2 },
+};
 static const struct CompressedSpriteSheet sSheet_Symbols  = { gContestJudgeSymbolsGfx, 0x380, TAG_CE_SYMBOLS };
 static const struct CompressedSpriteSheet sSheet_Applause = { gContestApplauseGfx, 0x400, TAG_CE_APPLAUSE };
 static const struct SpritePalette sPal_Symbols  = { gContestJudgeSymbolsPal, TAG_CE_SYMBOLS };
 static const struct SpritePalette sPal_Applause = { gContestPal, TAG_CE_APPLAUSE };
 static const struct SpriteTemplate sTemplate_Judge =
 {
-    .tileTag = TAG_CE_JUDGE, .paletteTag = TAG_CE_JUDGE_PAL, .oam = &sOam_Judge,
+    .tileTag = TAG_CE_JUDGE, .paletteTag = TAG_CE_JUDGE, .oam = &sOam_Judge,
     .anims = gDummySpriteAnimTable, .affineAnims = gDummySpriteAffineAnimTable, .callback = SpriteCallbackDummy,
 };
 static const struct SpriteTemplate sTemplate_Symbol =
@@ -270,7 +282,6 @@ struct CEScreen
     u8 judgeSpriteIds[CE_JUDGES];
     u8 symbolSpriteIds[CE_JUDGES];
     u8 applauseSpriteId;
-    u16 judgePals[CE_JUDGES][16];
     u16 iface[32 * 64];  // the whole original interface tilemap
     struct CEActionReport report;
     u8 messages[MSG_COUNT][MSG_LEN];
@@ -435,28 +446,24 @@ static u8 *FormatPA(u8 *dst, s32 v)
 // ---------------------------------------------------------------- judges, audience, performer
 static void CreateStageSprites(void)
 {
-    u32 j, k;
+    u32 j;
+    LoadSpriteSheet(&sSheet_JudgeWoman);
     LoadCompressedSpriteSheet(&sSheet_Judge);
+    LoadSpriteSheet(&sSheet_JudgeYoung);
     LoadCompressedSpriteSheet(&sSheet_Symbols);
     LoadCompressedSpriteSheet(&sSheet_Applause);
     LoadSpritePalette(&sPal_Symbols);
     LoadSpritePalette(&sPal_Applause);
     for (j = 0; j < CE_JUDGES; j++)
     {
-        struct SpritePalette pal;
         struct SpriteTemplate t = sTemplate_Judge;
         u8 id;
-        for (k = 0; k < 16; k++)
-            sScreen->judgePals[j][k] = gContest2Pal[k];
-        sScreen->judgePals[j][8] = sJudgeJacket[j][0];
-        sScreen->judgePals[j][9] = sJudgeJacket[j][1];
-        pal.data = sScreen->judgePals[j];
-        pal.tag = TAG_CE_JUDGE_PAL + j;
-        LoadSpritePalette(&pal);
-        t.paletteTag = TAG_CE_JUDGE_PAL + j;
+        LoadSpritePalette(&sPal_Judges[j]);
+        t.tileTag = TAG_CE_JUDGE + j;
+        t.paletteTag = TAG_CE_JUDGE + j;
         // drawn from the left so each desk overlaps the previous one, as one long desk
         sScreen->judgeSpriteIds[j] = CreateSprite(&t, sJudgeX[j], JUDGE_Y, 30 - j);
-        id = CreateSprite(&sTemplate_Symbol, sJudgeX[j] - 16, 10, 1);
+        id = CreateSprite(&sTemplate_Symbol, sJudgeX[j] - 16, JUDGE_Y - 26, 1);
         gSprites[id].invisible = TRUE;
         gSprites[id].data[0] = gSprites[id].oam.tileNum;
         sScreen->symbolSpriteIds[j] = id;
@@ -1204,16 +1211,17 @@ static void CB2_InitContestEngine(void)
     FreeAllSpritePalettes();
     DmaClearLarge16(3, (void *)VRAM, VRAM_SIZE, 0x1000);
 
-    // the original contest stage: audience and floor (BG3) and the interface boxes (BG2)
+    // stage (BG3) and the original interface boxes (BG2)
     DecompressDataWithHeaderVram(gContestInterfaceGfx, (void *)BG_CHAR_ADDR(0));
-    DecompressDataWithHeaderVram(gContestAudienceGfx, (void *)(BG_CHAR_ADDR(0) + 256 * TILE_SIZE_4BPP));
-    CopyToBgTilemapBuffer(3, gContestAudienceTilemap, 0, 0);
+    LoadBgTiles(3, sStageGfx, sizeof(sStageGfx), 256);
+    CopyToBgTilemapBuffer(3, sStageTilemap, sizeof(sStageTilemap), 0);
     CopyBgTilemapBufferToVram(3);
     DecompressDataWithHeaderWram(gContestInterfaceTilemap, sScreen->iface);
     LoadPalette(gContestInterfaceAudiencePalette, BG_PLTT_OFFSET, BG_PLTT_SIZE);
     // box rows use palettes 5-8 and the green one (8) marks the player: the player is the first box
     CpuCopy16(&gPlttBufferUnfaded[BG_PLTT_ID(5)], &gPlttBufferUnfaded[BG_PLTT_ID(8)], PLTT_SIZE_4BPP);
     CpuCopy16(&gPlttBufferFaded[BG_PLTT_ID(8)], &gPlttBufferUnfaded[BG_PLTT_ID(5)], PLTT_SIZE_4BPP);
+    LoadPalette(sStagePal, BG_PLTT_ID(STAGE_PAL), 4 * PLTT_SIZE_4BPP);
     LoadPalette(sTextPal, BG_PLTT_ID(TEXT_PAL), PLTT_SIZE_4BPP);
     SetLayout(LAYOUT_STAGE);
 
