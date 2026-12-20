@@ -34,7 +34,7 @@ void CEAb_OrderLast(struct ContestEngine *ce);
 s32 CEAb_SlipChance(struct ContestEngine *ce, u8 who, u16 move, s32 chance);
 bool8 CEAb_AvoidSlip(struct ContestEngine *ce, struct CEActionReport *r, u8 who);
 s32 CEAb_SlipFocoLoss(struct ContestEngine *ce, struct CEActionReport *r, u8 who, s32 loss);
-bool8 CEAb_SoftensThemePenalty(struct ContestEngine *ce, u8 who);
+bool8 CEAb_SoftensThemePenalty(struct ContestEngine *ce, struct CEActionReport *r, u8 who);
 bool8 CEAb_IgnoresRepeat(const struct ContestEngine *ce, u8 who);
 s32 CEAb_Appeal(struct ContestEngine *ce, struct CEActionReport *r, u8 who, u8 *audienceUp);
 u8 CEAb_Redirect(struct ContestEngine *ce, struct CEActionReport *r, u8 target);

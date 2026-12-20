@@ -1124,7 +1124,7 @@ bool8 CE_ResolveNext(struct ContestEngine *ce, struct CEActionReport *r)
             ce->audience = 0;
         }
     }
-    else if (r->audienceDelta < 0 && CEAb_SoftensThemePenalty(ce, who))
+    else if (r->audienceDelta < 0 && CEAb_SoftensThemePenalty(ce, r, who))
     {
         r->audienceDelta = 0;   // Tinted Lens
     }

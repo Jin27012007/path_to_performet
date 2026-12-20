@@ -741,13 +741,16 @@ s32 CEAb_SlipFocoLoss(struct ContestEngine *ce, struct CEActionReport *r, u8 who
 }
 
 // Tinted Lens: a move out of the theme loses only half of the audience penalty (every other one)
-bool8 CEAb_SoftensThemePenalty(struct ContestEngine *ce, u8 who)
+bool8 CEAb_SoftensThemePenalty(struct ContestEngine *ce, struct CEActionReport *r, u8 who)
 {
     struct CEParticipant *p = &ce->p[who];
     if (Ab(ce, who) != ABILITY_TINTED_LENS)
         return FALSE;
     p->abCounter ^= FLAG_TINTED;
-    return (p->abCounter & FLAG_TINTED) != 0;
+    if (!(p->abCounter & FLAG_TINTED))
+        return FALSE;
+    Event(ce, r, who, ABILITY_TINTED_LENS, CE_ABEV_SOFTEN, 0);
+    return TRUE;
 }
 
 bool8 CEAb_IgnoresRepeat(const struct ContestEngine *ce, u8 who)

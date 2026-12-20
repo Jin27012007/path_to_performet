@@ -329,6 +329,7 @@ enum
     CE_ABEV_ILLUSION,   // the illusion took the hit
     CE_ABEV_SNACK,      // the "lanche" of the item abilities
     CE_ABEV_LAUGH,      // Klutz
+    CE_ABEV_SOFTEN,     // Tinted Lens: the audience did not cool down
 };
 
 u16 CE_Rand(struct ContestEngine *ce, u16 n);

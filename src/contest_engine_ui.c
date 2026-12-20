@@ -1226,7 +1226,8 @@ static u8 *BuildAbilityEvent(u8 *s, const struct CEAbEvent *e)
     case CE_ABEV_REDIRECT: return StringCopy(s, COMPOUND_STRING("\nAtraiu o golpe!"));
     case CE_ABEV_STEADY:   return StringCopy(s, COMPOUND_STRING("\nEvitou o erro!"));
     case CE_ABEV_ILLUSION: return StringCopy(s, COMPOUND_STRING("\nEra só uma ilusão!"));
-    case CE_ABEV_SNACK:    return StringCopy(s, COMPOUND_STRING("\nUm lanche e recuperou-se!"));
+    case CE_ABEV_SOFTEN:   return StringCopy(s, COMPOUND_STRING("\nA plateia nem ligou!"));
+    case CE_ABEV_SNACK:    return StringCopy(s, COMPOUND_STRING("\nComeu um lanche!"));
     case CE_ABEV_FLOAT:    return StringCopy(s, COMPOUND_STRING("\nPassou flutuando!"));
     case CE_ABEV_RETALIATE:
         s = StringCopy(s, COMPOUND_STRING("\n"));
