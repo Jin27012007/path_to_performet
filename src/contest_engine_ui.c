@@ -558,9 +558,7 @@ static void DrawCard(u8 i)
 
     FillWindowPixelBuffer(WIN_NAME0 + i, PIXEL_FILL(0));
     Print(WIN_NAME0 + i, FONT_NARROW, p->nickname, 5, 1, sColorDark);
-    s = FormatPA(sScreen->buffer, p->pa);
-    StringCopy(s, COMPOUND_STRING(" PA"));
-    PrintRight(WIN_NAME0 + i, FONT_NARROW, sScreen->buffer, 94, 1, i == CE_PLAYER ? sColorBlue : sColorDark);
+    // the points stay hidden until the final scoreboard, for suspense
     CopyWindowToVram(WIN_NAME0 + i, COPYWIN_GFX);
 
     // execution position of this round, inside the small square of the box
@@ -579,9 +577,7 @@ static void DrawCard(u8 i)
     FillWindowPixelBuffer(WIN_STAT0 + i, PIXEL_FILL(0));
     if (i == sScreen->flashWho && sScreen->report.comboBonus)
     {
-        s = StringCopy(sScreen->buffer, COMPOUND_STRING("COMBO +"));
-        FormatPA(s, sScreen->report.comboBonus);
-        Print(WIN_STAT0 + i, FONT_NARROW, sScreen->buffer, 2, 1, sColorGreen);
+        Print(WIN_STAT0 + i, FONT_NARROW, COMPOUND_STRING("COMBO!"), 2, 1, sColorGreen);
     }
     else if (i == sScreen->flashWho && sScreen->report.repeatPenalty)
     {
@@ -691,7 +687,7 @@ static void ShowPerformer(u8 who, bool8 slideIn)
     HandleLoadSpecialPokePic(FALSE, gMonSpritesGfxPtr->spritesGfx[B_POSITION_PLAYER_LEFT], p->species, p->personality);
     LoadPalette(GetMonSpritePalFromSpeciesAndPersonality(p->species, p->isShiny, p->personality), OBJ_PLTT_ID(2), PLTT_SIZE_4BPP);
     SetMultiuseSpriteTemplateToPokemon(p->species, B_POSITION_PLAYER_LEFT);
-    id = CreateSprite(&gMultiuseSpriteTemplate, 112, GetBattlerSpriteFinal_Y(2, p->species, FALSE), 30);
+    id = CreateSprite(&gMultiuseSpriteTemplate, GetBattlerSpriteCoord(B_BATTLER_2, BATTLER_COORD_X), GetBattlerSpriteFinal_Y(B_BATTLER_2, p->species, FALSE), 30);
     sprite = &gSprites[id];
     sprite->oam.paletteNum = 2;
     sprite->oam.priority = 2;  // in front of the judges, behind the boxes

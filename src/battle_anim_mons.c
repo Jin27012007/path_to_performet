@@ -4,6 +4,7 @@
 #include "battle_interface.h"
 #include "bg.h"
 #include "contest.h"
+#include "contest_engine.h"
 #include "data.h"
 #include "decompress.h"
 #include "dma3.h"
@@ -76,6 +77,23 @@ static const struct SpriteSheet sSpriteSheets_MoveEffectMons[] =
     { gMiscBlank_Gfx, MON_PIC_SIZE, TAG_MOVE_EFFECT_MON_2, },
 };
 
+// On the new Contest engine's stage the performer stands a little higher and to the left
+static s32 BattlerCoordX(enum BattlerId battler)
+{
+    s32 x = sBattlerCoords[GetBattlerCoordsIndex(battler)][GetBattlerPosition(battler)].x;
+    if (IsContest() && gContestEngine != NULL && battler == B_BATTLER_2)
+        x += CE_PERFORMER_DX;
+    return x;
+}
+
+static s32 BattlerCoordY(enum BattlerId battler)
+{
+    s32 y = sBattlerCoords[GetBattlerCoordsIndex(battler)][GetBattlerPosition(battler)].y;
+    if (IsContest() && gContestEngine != NULL && battler == B_BATTLER_2)
+        y += CE_PERFORMER_DY;
+    return y;
+}
+
 u8 GetBattlerSpriteCoord(enum BattlerId battler, u8 coordType)
 {
     u8 retVal;
@@ -93,10 +111,10 @@ u8 GetBattlerSpriteCoord(enum BattlerId battler, u8 coordType)
     {
     case BATTLER_COORD_X:
     case BATTLER_COORD_X_2:
-        retVal = sBattlerCoords[GetBattlerCoordsIndex(battler)][GetBattlerPosition(battler)].x;
+        retVal = BattlerCoordX(battler);
         break;
     case BATTLER_COORD_Y:
-        retVal = sBattlerCoords[GetBattlerCoordsIndex(battler)][GetBattlerPosition(battler)].y;
+        retVal = BattlerCoordY(battler);
         break;
     case BATTLER_COORD_Y_PIC_OFFSET:
     case BATTLER_COORD_Y_PIC_OFFSET_DEFAULT:
@@ -196,7 +214,7 @@ u8 GetBattlerSpriteFinal_Y(enum BattlerId battler, enum Species species, bool32 
         offset = GetBattlerYDelta(battler, species);
         offset -= GetBattlerElevation(battler, species);
     }
-    y = offset + sBattlerCoords[GetBattlerCoordsIndex(battler)][GetBattlerPosition(battler)].y;
+    y = offset + BattlerCoordY(battler);
     if (a3)
     {
         if (IsOnPlayerSide(battler))

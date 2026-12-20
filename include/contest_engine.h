@@ -11,6 +11,10 @@
 #define CE_JUDGES       3
 #define CE_PLAYER       0
 
+// where the performer stands, relative to the original Contest (the move animations follow it)
+#define CE_PERFORMER_DX (-20)
+#define CE_PERFORMER_DY (-10)
+
 // What an action does, decided by the move itself (there is no intent to choose):
 // a move that continues the active sequence scores a combo, a move that can start one opens it.
 enum CEAction
