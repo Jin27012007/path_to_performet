@@ -46,7 +46,8 @@ for (x, y) in P:
     put(x, y, m)
 
 # 3. berry plantations: soft soil rows, trees placed as objects below
-FIELDS = [((9, 14), (9, 11)), ((50, 55), (8, 10))]      # (x0, x1), soil rows
+# the west field sits 20+ tiles from the police line, so both never need loading at once (16-object limit)
+FIELDS = [((20, 31), (4,)), ((50, 55), (8, 10))]      # (x0, x1), soil rows
 FIELD_CELLS = []
 for (x0, x1), rows in FIELDS:
     for y in rows:
@@ -98,7 +99,9 @@ MOVES = {(55, 8): (66, 11), (55, 10): (76, 8), (59, 8): (68, 9), (59, 13): (64, 
 for o in objs:
     if (o['x'], o['y']) in MOVES and o['graphics_id'] != 'OBJ_EVENT_GFX_BERRY_TREE': o['x'], o['y'] = MOVES[(o['x'], o['y'])]
 # no trainers and no item balls on the route any more
-objs[:] = [o for o in objs if o['trainer_type'] == 'TRAINER_TYPE_NONE' and o['graphics_id'] != 'OBJ_EVENT_GFX_ITEM_BALL']
+objs[:] = [o for o in objs if o['trainer_type'] == 'TRAINER_TYPE_NONE' and o['graphics_id'] not in
+           ('OBJ_EVENT_GFX_ITEM_BALL', 'OBJ_EVENT_GFX_CUTTABLE_TREE', 'OBJ_EVENT_GFX_AQUA_MEMBER_M')]
+d['coord_events'] = []                                  # the Team Aqua cutscene is gone: free way to the Safari Zone
 # a row of police officers closes the start of the route (Route 120 side), path included: nobody gets through
 PX = 0
 for y in range(2, 15):                                  # land rows only (water below)
@@ -107,6 +110,9 @@ for y in range(2, 15):                                  # land rows only (water 
                  'movement_type': 'MOVEMENT_TYPE_FACE_LEFT', 'movement_range_x': 0, 'movement_range_y': 0,
                  'trainer_type': 'TRAINER_TYPE_NONE', 'trainer_sight_or_berry_tree_id': '0',
                  'script': 'Route121_EventScript_Policeman', 'flag': '0'})
+    M[y][PX] |= 1 << 10                                 # solid even if an officer is not loaded
+out = b''.join(struct.pack('<H', M[y][x]) for y in range(H) for x in range(W))
+open(os.path.join(REPO, 'data/layouts/Route121/map.bin'), 'wb').write(out)
 json.dump(d, open(os.path.join(REPO, 'data/maps/Route121/map.json'), 'w'), indent=2)
 open(os.path.join(REPO, 'data/maps/Route121/map.json'), 'a').write('\n')
 # sanity: every object stands on a walkable cell that is not a tree/fence
