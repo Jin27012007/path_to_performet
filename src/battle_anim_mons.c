@@ -205,6 +205,8 @@ u8 GetBattlerSpriteFinal_Y(enum BattlerId battler, enum Species species, bool32 
     u16 offset;
     u8 y;
 
+    if (IsContest() && gContestEngine != NULL && battler == B_BATTLER_2)
+        return CE_PERFORMER_Y;
     if (IsOnPlayerSide(battler) || IsContest())
     {
         offset = GetBattlerYDelta(battler, species);

@@ -856,14 +856,6 @@ static void DrawMoveMenu(void)
         const struct CEMoveCondition *mc = CE_GetMoveCondition(move);
         u8 cat = CE_GetMoveCategory(move);
         Print(WIN_MINFO, FONT_NORMAL, sCategoryNames[cat], 2, 0, cat == gContestEngine->category ? sColorYellow : sColorWhite);
-        s = StringCopy(sScreen->buffer, COMPOUND_STRING("PA "));
-        s = ConvertIntToDecimalStringN(s, CE_GetPABase(move), STR_CONV_MODE_LEFT_ALIGN, 1);
-        if (CE_GetInterference(move))
-        {
-            s = StringCopy(s, COMPOUND_STRING("  Interf. "));
-            s = ConvertIntToDecimalStringN(s, CE_GetInterference(move), STR_CONV_MODE_LEFT_ALIGN, 1);
-        }
-        PrintRight(WIN_MINFO, FONT_NORMAL, sScreen->buffer, 142, 0, sColorWhite);
 
         if (move == p->lastMove)
             Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Repetido: metade dos PA!"), 2, 0, sColorPink);
