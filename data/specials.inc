@@ -642,3 +642,4 @@ gSpecials::
 	def_special AffinityHideBar
 	def_special AffinityAdd
 	def_special AffinityGet
+	def_special StartContestEngineDemo
