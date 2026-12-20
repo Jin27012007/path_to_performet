@@ -216,4 +216,6 @@ void CE_Finish(struct ContestEngine *ce);
 u8 CE_GetNatureFavored(u8 nature);
 u8 CE_GetNatureHindered(u8 nature);
 
+void StartContestEngine(void);
+
 #endif // GUARD_CONTEST_ENGINE_H

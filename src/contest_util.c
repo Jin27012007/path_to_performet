@@ -4,6 +4,7 @@
 #include "battle_gfx_sfx_util.h"
 #include "bg.h"
 #include "contest.h"
+#include "contest_engine.h"
 #include "contest_util.h"
 #include "contest_link.h"
 #include "contest_painting.h"
@@ -2018,6 +2019,11 @@ static void Task_StartContest(u8 taskId)
 
 void StartContest(void)
 {
+    if (!(gLinkContestFlags & LINK_CONTEST_FLAG_IS_LINK))
+    {
+        StartContestEngine();  // the new contest engine (src/contest_engine.c)
+        return;
+    }
     LockPlayerFieldControls();
     CreateTask(Task_StartContest, 10);
     BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);

@@ -9,6 +9,8 @@
 #include "contest_engine.h"
 #include "decompress.h"
 #include "event_data.h"
+#include "field_screen_effect.h"
+#include "script.h"
 #include "gpu_regs.h"
 #include "graphics.h"
 #include "main.h"
@@ -31,8 +33,6 @@
 #include "constants/rgb.h"
 #include "constants/songs.h"
 
-extern const struct ContestPokemon gContestOpponents[];
-u32 GetContestOpponentsCount(void);
 extern const u8 gContestApplauseMeterGfx[];
 extern const u16 gContestPal[];
 
@@ -277,6 +277,8 @@ struct CEScreen
     bool8 waitingInput;
     bool8 resultsShown;
     u8 layout;
+    bool8 hall;
+    u8 toContest[CE_PARTICIPANTS];
     u8 picSpriteId;
     u16 picSpecies;
     u8 judgeSpriteIds[CE_JUDGES];
@@ -294,18 +296,9 @@ static void CB2_InitContestEngine(void);
 static void Task_ContestEngine(u8 taskId);
 
 // ---------------------------------------------------------------- setup of the Contest
-static void LoadPlayerParticipant(struct CEParticipant *p)
+static void LoadPlayerParticipant(struct CEParticipant *p, struct Pokemon *mon)
 {
     u32 i;
-    struct Pokemon *mon = &gPlayerParty[0];
-    for (i = 0; i < PARTY_SIZE; i++)
-    {
-        if (GetMonData(&gPlayerParty[i], MON_DATA_SPECIES) != SPECIES_NONE && !GetMonData(&gPlayerParty[i], MON_DATA_IS_EGG))
-        {
-            mon = &gPlayerParty[i];
-            break;
-        }
-    }
     p->species = GetMonData(mon, MON_DATA_SPECIES);
     p->personality = GetMonData(mon, MON_DATA_PERSONALITY);
     p->isShiny = GetMonData(mon, MON_DATA_IS_SHINY);
@@ -343,37 +336,46 @@ static void LoadOpponentParticipant(struct CEParticipant *p, const struct Contes
     memset(p->training, 0, sizeof(p->training));
 }
 
-static bool8 OpponentFits(const struct ContestPokemon *o, u8 category)
+// The Contest Hall: the receptionist already chose the category, the rank's three rivals
+// (gContestMons) and the player's Pokémon (gContestMonPartyIndex).
+static void SetupHallContest(void)
 {
-    if (o->whichRank != CONTEST_RANK_NORMAL || o->filter == CONTEST_FILTER_ONLY_POSTGAME || o->species == SPECIES_NONE)
-        return FALSE;
-    switch (category)
+    u32 i, n = 1;
+    CE_Init(gContestEngine, gSpecialVar_ContestCategory, Random32());
+    LoadPlayerParticipant(&gContestEngine->p[CE_PLAYER], &gPlayerParty[gContestMonPartyIndex]);
+    StringCopy(gContestEngine->p[CE_PLAYER].trainerName, gSaveBlock2Ptr->playerName);
+    sScreen->toContest[CE_PLAYER] = gContestPlayerMonIndex;
+    for (i = 0; i < CONTESTANT_COUNT && n < CE_PARTICIPANTS; i++)
     {
-    case CONTEST_CATEGORY_COOL:   return o->aiPool_Cool;
-    case CONTEST_CATEGORY_BEAUTY: return o->aiPool_Beauty;
-    case CONTEST_CATEGORY_CUTE:   return o->aiPool_Cute;
-    case CONTEST_CATEGORY_SMART:  return o->aiPool_Smart;
-    default:                      return o->aiPool_Tough;
+        const struct ContestPokemon *o = &gContestMons[i];
+        if (i == gContestPlayerMonIndex)
+            continue;
+        LoadOpponentParticipant(&gContestEngine->p[n], o, GetNatureFromPersonality(o->personality));
+        sScreen->toContest[n++] = i;
     }
 }
 
-static void SetupContest(u8 category)
+// what the original results screen, ribbons, museum and TV read
+static void WriteHallResults(void)
 {
-    u32 i, n = 0, count = GetContestOpponentsCount();
-    u8 pool[64];
-    u32 seed = Random32();
-
-    CE_Init(gContestEngine, category, seed);
-    LoadPlayerParticipant(&gContestEngine->p[CE_PLAYER]);
-    for (i = 0; i < count && n < ARRAY_COUNT(pool); i++)
-        if (OpponentFits(&gContestOpponents[i], category))
-            pool[n++] = i;
-    for (i = 1; i < CE_PARTICIPANTS; i++)
+    struct ContestEngine *ce = gContestEngine;
+    u32 i;
+    for (i = 0; i < CE_PARTICIPANTS; i++)
     {
-        u32 k = (n > 0) ? Random() % n : 0;
-        LoadOpponentParticipant(&gContestEngine->p[i], &gContestOpponents[pool[k]], Random() % NUM_NATURES);
-        pool[k] = pool[--n];
+        u8 c = sScreen->toContest[i];
+        gContestMonAppealPointTotals[c] = ce->finalPA[i];
+        gContestMonRound1Points[c] = (ce->judgeAdjust[i] + 5) * 20;   // judges' evaluation
+        gContestMonRound2Points[c] = ce->finalPA[i] * 20;             // appeal points
+        gContestMonTotalPoints[c] = gContestMonRound1Points[c] + gContestMonRound2Points[c];
     }
+    for (i = 0; i < CE_PARTICIPANTS; i++)
+        gContestFinalStandings[sScreen->toContest[ce->ranking[i]]] = i;
+}
+
+static void FieldCB_ReturnFromHallContest(void)
+{
+    UnlockPlayerFieldControls();
+    ScriptContext_Enable();
 }
 
 // ---------------------------------------------------------------- drawing helpers
@@ -1055,14 +1057,17 @@ static void Task_ContestEngine(u8 taskId)
             }
             break;
         }
-        if (JOY_NEW(DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN))
+        if (JOY_NEW(DPAD_UP | DPAD_DOWN))
         {
+            // vertical list, as in the original: skip empty slots and wrap around
             u8 c = sScreen->moveCursor;
-            if (JOY_NEW(DPAD_LEFT | DPAD_RIGHT))
-                c ^= 1;
-            else
-                c ^= 2;
-            if (ce->p[CE_PLAYER].moves[c] != MOVE_NONE)
+            for (i = 0; i < MAX_MON_MOVES; i++)
+            {
+                c = (c + (JOY_NEW(DPAD_DOWN) ? 1 : MAX_MON_MOVES - 1)) % MAX_MON_MOVES;
+                if (ce->p[CE_PLAYER].moves[c] != MOVE_NONE)
+                    break;
+            }
+            if (c != sScreen->moveCursor)
             {
                 PlaySE(SE_SELECT);
                 sScreen->moveCursor = c;
@@ -1081,13 +1086,9 @@ static void Task_ContestEngine(u8 taskId)
         }
         break;
     case ST_CHOOSE_INTENT:
-        if (JOY_NEW(DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN))
+        if (JOY_NEW(DPAD_UP | DPAD_DOWN))
         {
-            s8 c = sScreen->intentCursor;
-            if (JOY_NEW(DPAD_LEFT)) c -= 1;
-            if (JOY_NEW(DPAD_RIGHT)) c += 1;
-            if (JOY_NEW(DPAD_UP)) c -= 2;
-            if (JOY_NEW(DPAD_DOWN)) c += 2;
+            s8 c = sScreen->intentCursor + (JOY_NEW(DPAD_DOWN) ? 1 : -1);
             if (c >= 0 && c < CE_INTENT_COUNT)
             {
                 PlaySE(SE_SELECT);
@@ -1171,6 +1172,8 @@ static void Task_ContestEngine(u8 taskId)
         if (MessageDone())
         {
             gSpecialVar_Result = (ce->ranking[0] == CE_PLAYER);
+            if (sScreen->hall)
+                WriteHallResults();
             BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
             sScreen->state = ST_FADE_OUT;
         }
@@ -1188,6 +1191,8 @@ static void Task_ContestEngine(u8 taskId)
             TRY_FREE_AND_SET_NULL(gContestEngine);
             TRY_FREE_AND_SET_NULL(sScreen);
             DestroyTask(taskId);
+            if (gMain.savedCallback == CB2_ReturnToField)
+                gFieldCallback = FieldCB_ReturnFromHallContest;
             SetMainCallback2(gMain.savedCallback);
         }
         break;
@@ -1258,14 +1263,16 @@ static void Task_StartContestEngine(u8 taskId)
     }
 }
 
-// special StartContestEngineDemo: VAR_0x8004 = category. VAR_RESULT = TRUE if the player won.
-void StartContestEngineDemo(void)
+// startcontest (Contest Hall, not link): the new engine replaces the original appeals
+void StartContestEngine(void)
 {
+    LockPlayerFieldControls();
     gContestEngine = AllocZeroed(sizeof(*gContestEngine));
     sScreen = AllocZeroed(sizeof(*sScreen));
     sScreen->state = ST_FADE_IN;
-    SetupContest(gSpecialVar_0x8004 % CONTEST_CATEGORIES_COUNT);
-    gMain.savedCallback = CB2_ReturnToFieldContinueScriptPlayMapMusic;
+    sScreen->hall = TRUE;
+    SetupHallContest();
+    gMain.savedCallback = CB2_ReturnToField;
     BeginNormalPaletteFade(PALETTES_ALL, 0, 0, 16, RGB_BLACK);
     CreateTask(Task_StartContestEngine, 10);
 }

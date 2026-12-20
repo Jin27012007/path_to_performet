@@ -946,11 +946,6 @@ static const struct WindowTemplate sContestWindowTemplates[] =
 
 #include "data/contest_opponents.h"
 
-u32 GetContestOpponentsCount(void)
-{
-    return ARRAY_COUNT(gContestOpponents);
-}
-
 static const struct CompressedSpriteSheet sSpriteSheets_ContestantsTurnBlinkEffect[CONTESTANT_COUNT] =
 {
     {
