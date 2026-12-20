@@ -1,13 +1,16 @@
-// Motor de Concursos - screen (240x160).
-// Stage with the active performer and the three judges on the left, four participant cards on the
-// right, header with category / round / audience, and the bottom box for messages and choices.
+// Motor de Concursos - screen (240x160), built from the original Contest graphics.
+// Audience and stage (BG3) and the contest interface (BG2: contestant boxes, message box, blue move
+// boxes) are the Emerald ones; the three judges are the original judge sprite in three colours behind
+// one long desk, with the original speech-bubble symbols, and the original APPLAUSE meter.
 // The screen only shows and collects choices; every rule lives in src/contest_engine.c.
 #include "global.h"
 #include "bg.h"
 #include "contest.h"
 #include "contest_engine.h"
+#include "decompress.h"
 #include "event_data.h"
 #include "gpu_regs.h"
+#include "graphics.h"
 #include "main.h"
 #include "malloc.h"
 #include "menu.h"
@@ -16,7 +19,6 @@
 #include "overworld.h"
 #include "palette.h"
 #include "pokemon.h"
-#include "pokemon_icon.h"
 #include "random.h"
 #include "scanline_effect.h"
 #include "sound.h"
@@ -24,7 +26,6 @@
 #include "string_util.h"
 #include "task.h"
 #include "text.h"
-#include "text_window.h"
 #include "trainer_pokemon_sprites.h"
 #include "window.h"
 #include "constants/rgb.h"
@@ -32,64 +33,151 @@
 
 extern const struct ContestPokemon gContestOpponents[];
 u32 GetContestOpponentsCount(void);
+extern const u8 gContestApplauseMeterGfx[];
+extern const u16 gContestPal[];
 
 enum
 {
-    WIN_HEADER,
-    WIN_JUDGES,
-    WIN_CARD0,
-    WIN_CARD1,
-    WIN_CARD2,
-    WIN_CARD3,
     WIN_MSG,
-    WIN_LEFT,
-    WIN_RIGHT,
+    WIN_NAME0, WIN_NAME1, WIN_NAME2, WIN_NAME3,
+    WIN_STAT0, WIN_STAT1, WIN_STAT2, WIN_STAT3,
+    WIN_ORD0, WIN_ORD1, WIN_ORD2, WIN_ORD3,
+    WIN_MLIST,
+    WIN_MINFO,
+    WIN_MDESC,
     WIN_RESULT,
+    WIN_RSIDE,
     WIN_COUNT
 };
 
-#define FRAME_TILE  1
-#define FRAME_PAL   14
 #define TEXT_PAL    15
 #define MSG_COUNT   10
 #define MSG_LEN     96
+#define MSG_WIDTH   134     // pixels inside the pink message box
+
+// BG2 layouts
+enum { LAYOUT_STAGE, LAYOUT_MENU, LAYOUT_RESULTS };
+
+#define TAG_CE_JUDGE        0xCE00
+#define TAG_CE_JUDGE_PAL    0xCE01  // + judge
+#define TAG_CE_SYMBOLS      0xCE10
+#define TAG_CE_APPLAUSE     0xCE20
 
 static const struct BgTemplate sBgTemplates[] =
 {
     { .bg = 0, .charBaseIndex = 0, .mapBaseIndex = 30, .screenSize = 0, .paletteMode = 0, .priority = 0, .baseTile = 0 },
-    { .bg = 3, .charBaseIndex = 2, .mapBaseIndex = 31, .screenSize = 0, .paletteMode = 0, .priority = 3, .baseTile = 0 },
+    { .bg = 2, .charBaseIndex = 0, .mapBaseIndex = 28, .screenSize = 0, .paletteMode = 0, .priority = 1, .baseTile = 0 },
+    { .bg = 3, .charBaseIndex = 0, .mapBaseIndex = 26, .screenSize = 0, .paletteMode = 0, .priority = 3, .baseTile = 0 },
 };
 
+// tiles 0-255: interface, 256-511: audience, windows from 512
 static const struct WindowTemplate sWindowTemplates[] =
 {
-    [WIN_HEADER] = { .bg = 0, .tilemapLeft = 0,  .tilemapTop = 0,  .width = 30, .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 16 },
-    [WIN_JUDGES] = { .bg = 0, .tilemapLeft = 0,  .tilemapTop = 7,  .width = 17, .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 740 },
-    [WIN_CARD0]  = { .bg = 0, .tilemapLeft = 21, .tilemapTop = 2,  .width = 8,  .height = 3,  .paletteNum = TEXT_PAL, .baseBlock = 93 },
-    [WIN_CARD1]  = { .bg = 0, .tilemapLeft = 21, .tilemapTop = 5,  .width = 8,  .height = 3,  .paletteNum = TEXT_PAL, .baseBlock = 117 },
-    [WIN_CARD2]  = { .bg = 0, .tilemapLeft = 21, .tilemapTop = 8,  .width = 8,  .height = 3,  .paletteNum = TEXT_PAL, .baseBlock = 141 },
-    [WIN_CARD3]  = { .bg = 0, .tilemapLeft = 21, .tilemapTop = 11, .width = 8,  .height = 3,  .paletteNum = TEXT_PAL, .baseBlock = 165 },
-    [WIN_MSG]    = { .bg = 0, .tilemapLeft = 1,  .tilemapTop = 15, .width = 28, .height = 4,  .paletteNum = TEXT_PAL, .baseBlock = 189 },
-    [WIN_LEFT]   = { .bg = 0, .tilemapLeft = 1,  .tilemapTop = 13, .width = 16, .height = 6,  .paletteNum = TEXT_PAL, .baseBlock = 301 },
-    [WIN_RIGHT]  = { .bg = 0, .tilemapLeft = 19, .tilemapTop = 13, .width = 10, .height = 6,  .paletteNum = TEXT_PAL, .baseBlock = 397 },
-    [WIN_RESULT] = { .bg = 0, .tilemapLeft = 1,  .tilemapTop = 3,  .width = 28, .height = 10, .paletteNum = TEXT_PAL, .baseBlock = 460 },
+    [WIN_MSG]    = { .bg = 0, .tilemapLeft = 1,  .tilemapTop = 15, .width = 17, .height = 4,  .paletteNum = TEXT_PAL, .baseBlock = 512 },
+    [WIN_NAME0]  = { .bg = 0, .tilemapLeft = 18, .tilemapTop = 0,  .width = 12, .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 580 },
+    [WIN_NAME1]  = { .bg = 0, .tilemapLeft = 18, .tilemapTop = 5,  .width = 12, .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 604 },
+    [WIN_NAME2]  = { .bg = 0, .tilemapLeft = 18, .tilemapTop = 10, .width = 12, .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 628 },
+    [WIN_NAME3]  = { .bg = 0, .tilemapLeft = 18, .tilemapTop = 15, .width = 12, .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 652 },
+    [WIN_STAT0]  = { .bg = 0, .tilemapLeft = 22, .tilemapTop = 2,  .width = 8,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 676 },
+    [WIN_STAT1]  = { .bg = 0, .tilemapLeft = 22, .tilemapTop = 7,  .width = 8,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 692 },
+    [WIN_STAT2]  = { .bg = 0, .tilemapLeft = 22, .tilemapTop = 12, .width = 8,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 708 },
+    [WIN_STAT3]  = { .bg = 0, .tilemapLeft = 22, .tilemapTop = 17, .width = 8,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 724 },
+    [WIN_ORD0]   = { .bg = 0, .tilemapLeft = 20, .tilemapTop = 2,  .width = 2,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 740 },
+    [WIN_ORD1]   = { .bg = 0, .tilemapLeft = 20, .tilemapTop = 7,  .width = 2,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 744 },
+    [WIN_ORD2]   = { .bg = 0, .tilemapLeft = 20, .tilemapTop = 12, .width = 2,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 748 },
+    [WIN_ORD3]   = { .bg = 0, .tilemapLeft = 20, .tilemapTop = 17, .width = 2,  .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 752 },
+    [WIN_MLIST]  = { .bg = 0, .tilemapLeft = 1,  .tilemapTop = 11, .width = 8,  .height = 8,  .paletteNum = TEXT_PAL, .baseBlock = 756 },
+    [WIN_MINFO]  = { .bg = 0, .tilemapLeft = 11, .tilemapTop = 11, .width = 18, .height = 2,  .paletteNum = TEXT_PAL, .baseBlock = 820 },
+    [WIN_MDESC]  = { .bg = 0, .tilemapLeft = 11, .tilemapTop = 15, .width = 18, .height = 4,  .paletteNum = TEXT_PAL, .baseBlock = 856 },
+    // only shown once the cards and the menu are gone, so it reuses their tiles
+    [WIN_RESULT] = { .bg = 0, .tilemapLeft = 1,  .tilemapTop = 1,  .width = 28, .height = 12, .paletteNum = TEXT_PAL, .baseBlock = 580 },
+    [WIN_RSIDE]  = { .bg = 0, .tilemapLeft = 19, .tilemapTop = 15, .width = 10, .height = 4,  .paletteNum = TEXT_PAL, .baseBlock = 930 },
     DUMMY_WIN_TEMPLATE
 };
 
-static const u32 sStageGfx[] = INCBIN_U32("graphics/contest_engine/stage.4bpp");
-static const u16 sStageTilemap[] = INCBIN_U16("graphics/contest_engine/stage.bin");
-static const u16 sStagePal[] = INCBIN_U16("graphics/contest_engine/stage.gbapal");
+// text palette (slot 15)
+enum
+{
+    TC_DARK = 1, TC_RED, TC_GREEN, TC_BLUE, TC_YELLOW, TC_LIGHT_GREEN, TC_LIGHT_BLUE,
+    TC_SHADOW, TC_NAVY, TC_DISABLED, TC_LIGHT_RED, TC_WHITE,
+};
+static const u16 sTextPal[16] =
+{
+    RGB(0, 0, 0), RGB(9, 9, 9), RGB(27, 6, 6), RGB(4, 18, 4), RGB(5, 9, 27), RGB(31, 28, 10),
+    RGB(20, 27, 20), RGB(20, 23, 31), RGB(26, 26, 25), RGB(5, 6, 11), RGB(17, 18, 21),
+    RGB(31, 22, 22), RGB(31, 31, 31), RGB(31, 31, 31), RGB(31, 31, 31), RGB(31, 31, 31),
+};
 
-// text colours: background, foreground, shadow
-static const u8 sColorLight[] = { TEXT_COLOR_TRANSPARENT, TEXT_COLOR_WHITE, TEXT_COLOR_DARK_GRAY };
-static const u8 sColorDark[]  = { TEXT_COLOR_TRANSPARENT, TEXT_COLOR_DARK_GRAY, TEXT_COLOR_LIGHT_GRAY };
-static const u8 sColorBox[]   = { TEXT_COLOR_WHITE, TEXT_COLOR_DARK_GRAY, TEXT_COLOR_LIGHT_GRAY };
-static const u8 sColorGrey[]  = { TEXT_COLOR_WHITE, TEXT_COLOR_LIGHT_GRAY, TEXT_COLOR_WHITE };
-static const u8 sColorRed[]   = { TEXT_COLOR_TRANSPARENT, TEXT_COLOR_RED, TEXT_COLOR_LIGHT_RED };
-static const u8 sColorGreen[] = { TEXT_COLOR_TRANSPARENT, TEXT_COLOR_GREEN, TEXT_COLOR_LIGHT_GREEN };
-static const u8 sColorBlue[]  = { TEXT_COLOR_TRANSPARENT, TEXT_COLOR_BLUE, TEXT_COLOR_LIGHT_BLUE };
-static const u8 sColorBoxRed[] = { TEXT_COLOR_WHITE, TEXT_COLOR_RED, TEXT_COLOR_LIGHT_RED };
-static const u8 sColorBoxBlue[] = { TEXT_COLOR_WHITE, TEXT_COLOR_BLUE, TEXT_COLOR_LIGHT_BLUE };
-static const u8 sColorBoxGreen[] = { TEXT_COLOR_WHITE, TEXT_COLOR_GREEN, TEXT_COLOR_LIGHT_GREEN };
+// on the yellow / green boxes and the pink message box
+static const u8 sColorDark[]  = { TEXT_COLOR_TRANSPARENT, TC_DARK, TC_SHADOW };
+static const u8 sColorRed[]   = { TEXT_COLOR_TRANSPARENT, TC_RED, TC_LIGHT_RED };
+static const u8 sColorGreen[] = { TEXT_COLOR_TRANSPARENT, TC_GREEN, TC_LIGHT_GREEN };
+static const u8 sColorBlue[]  = { TEXT_COLOR_TRANSPARENT, TC_BLUE, TC_LIGHT_BLUE };
+// on the blue boxes
+static const u8 sColorWhite[]    = { TEXT_COLOR_TRANSPARENT, TC_WHITE, TC_NAVY };
+static const u8 sColorYellow[]   = { TEXT_COLOR_TRANSPARENT, TC_YELLOW, TC_NAVY };
+static const u8 sColorDisabled[] = { TEXT_COLOR_TRANSPARENT, TC_DISABLED, TC_NAVY };
+static const u8 sColorPink[]     = { TEXT_COLOR_TRANSPARENT, TC_LIGHT_RED, TC_NAVY };
+static const u8 sColorMint[]     = { TEXT_COLOR_TRANSPARENT, TC_LIGHT_GREEN, TC_NAVY };
+
+// the three judges share the original sprite; only the jacket colours change
+static const u16 sJudgeJacket[CE_JUDGES][2] =
+{
+    { RGB(10, 11, 1), RGB(7, 8, 2) },    // original olive
+    { RGB(19, 6, 7),  RGB(12, 4, 5) },   // maroon
+    { RGB(7, 10, 20), RGB(4, 6, 13) },   // navy
+};
+static const s16 sJudgeX[CE_JUDGES] = { 30, 74, 118 };
+#define JUDGE_Y     36
+#define PERFORMER_X 100
+#define PERFORMER_Y 80
+
+static const struct OamData sOam_Judge =
+{
+    .shape = SPRITE_SHAPE(64x64), .size = SPRITE_SIZE(64x64), .priority = 3,
+};
+static const struct OamData sOam_Symbol =
+{
+    .shape = SPRITE_SHAPE(16x16), .size = SPRITE_SIZE(16x16), .priority = 2,
+};
+static const struct OamData sOam_Applause =
+{
+    .shape = SPRITE_SHAPE(64x32), .size = SPRITE_SIZE(64x32), .priority = 2,
+};
+static const struct CompressedSpriteSheet sSheet_Judge    = { gContestJudgeGfx, 0x800, TAG_CE_JUDGE };
+static const struct CompressedSpriteSheet sSheet_Symbols  = { gContestJudgeSymbolsGfx, 0x380, TAG_CE_SYMBOLS };
+static const struct CompressedSpriteSheet sSheet_Applause = { gContestApplauseGfx, 0x400, TAG_CE_APPLAUSE };
+static const struct SpritePalette sPal_Symbols  = { gContestJudgeSymbolsPal, TAG_CE_SYMBOLS };
+static const struct SpritePalette sPal_Applause = { gContestPal, TAG_CE_APPLAUSE };
+static const struct SpriteTemplate sTemplate_Judge =
+{
+    .tileTag = TAG_CE_JUDGE, .paletteTag = TAG_CE_JUDGE_PAL, .oam = &sOam_Judge,
+    .anims = gDummySpriteAnimTable, .affineAnims = gDummySpriteAffineAnimTable, .callback = SpriteCallbackDummy,
+};
+static const struct SpriteTemplate sTemplate_Symbol =
+{
+    .tileTag = TAG_CE_SYMBOLS, .paletteTag = TAG_CE_SYMBOLS, .oam = &sOam_Symbol,
+    .anims = gDummySpriteAnimTable, .affineAnims = gDummySpriteAffineAnimTable, .callback = SpriteCallbackDummy,
+};
+static const struct SpriteTemplate sTemplate_Applause =
+{
+    .tileTag = TAG_CE_APPLAUSE, .paletteTag = TAG_CE_APPLAUSE, .oam = &sOam_Applause,
+    .anims = gDummySpriteAnimTable, .affineAnims = gDummySpriteAffineAnimTable, .callback = SpriteCallbackDummy,
+};
+
+// judge_symbols.png frames
+enum { SYM_SWIRL, SYM_EXCLAIM, SYM_DOUBLE_EXCLAIM, SYM_ONE, SYM_FOUR, SYM_QUESTION, SYM_STAR };
+
+// blue box tiles of the interface (palette 0)
+#define BOX_TL 0x008
+#define BOX_T  0x009
+#define BOX_TR 0x00A
+#define BOX_L  0x00B
+#define BOX_C  0x00C
+#define BOX_R  0x00D
+#define BOX_BL 0x00E
+#define BOX_B  0x00F
+#define BOX_BR 0x010
 
 static const u8 sText_CatCool[]   = _("LEGAL");
 static const u8 sText_CatBeauty[] = _("BELO");
@@ -110,20 +198,20 @@ static const u8 *const sIntentNames[CE_INTENT_COUNT] =
 {
     sText_IntApresentar, sText_IntPreparar, sText_IntManter, sText_IntArriscar, sText_IntFinalizar
 };
-static const u8 sText_DescApresentar[] = _("Apelo simples,\nsem estratégia.");
-static const u8 sText_DescPreparar[]   = _("Abre um combo\npara a próxima\nação.");
-static const u8 sText_DescManter[]     = _("Prolonga o\ncombo: +1 PA.");
-static const u8 sText_DescArriscar[]   = _("+50% PA ou a\nmetade (e mais\nnervosismo).");
-static const u8 sText_DescFinalizar[]  = _("Fecha o combo:\n+2 PA, +1 por\netapa.");
+static const u8 sText_DescApresentar[] = _("Apelo simples, sem\nestratégia.");
+static const u8 sText_DescPreparar[]   = _("Abre um combo para a\npróxima ação.");
+static const u8 sText_DescManter[]     = _("Prolonga o combo:\n+1 PA.");
+static const u8 sText_DescArriscar[]   = _("+50% PA, ou a metade\ne mais nervosismo.");
+static const u8 sText_DescFinalizar[]  = _("Fecha o combo: +2 PA,\n+1 por etapa.");
 static const u8 *const sIntentDescs[CE_INTENT_COUNT] =
 {
     sText_DescApresentar, sText_DescPreparar, sText_DescManter, sText_DescArriscar, sText_DescFinalizar
 };
-static const u8 sText_ReasonNotStarter[]   = _("Este movimento\nnão inicia combos.");
+static const u8 sText_ReasonNotStarter[]   = _("Este movimento não\ninicia combos.");
 static const u8 sText_ReasonNoCombo[]      = _("Nenhum combo\npreparado.");
-static const u8 sText_ReasonNotContinuer[] = _("Não continua\no seu combo.");
-static const u8 sText_ReasonMaxStages[]    = _("O combo já\nestá no limite.");
-static const u8 sText_ReasonLastRound[]    = _("Não há ação\ndepois desta.");
+static const u8 sText_ReasonNotContinuer[] = _("Não continua o seu\ncombo.");
+static const u8 sText_ReasonMaxStages[]    = _("O combo já está no\nlimite.");
+static const u8 sText_ReasonLastRound[]    = _("Não há ação depois\ndesta.");
 static const u8 *const sReasons[] =
 {
     NULL, sText_ReasonNotStarter, sText_ReasonNoCombo, sText_ReasonNotContinuer, sText_ReasonMaxStages, sText_ReasonLastRound
@@ -176,9 +264,14 @@ struct CEScreen
     u8 paMsgIndex;
     bool8 waitingInput;
     bool8 resultsShown;
+    u8 layout;
     u8 picSpriteId;
     u16 picSpecies;
-    u8 iconSpriteIds[CE_PARTICIPANTS];
+    u8 judgeSpriteIds[CE_JUDGES];
+    u8 symbolSpriteIds[CE_JUDGES];
+    u8 applauseSpriteId;
+    u16 judgePals[CE_JUDGES][16];
+    u16 iface[32 * 64];  // the whole original interface tilemap
     struct CEActionReport report;
     u8 messages[MSG_COUNT][MSG_LEN];
     u8 buffer[128];
@@ -273,9 +366,55 @@ static void SetupContest(u8 category)
 }
 
 // ---------------------------------------------------------------- drawing helpers
+// BG2: rows 0-19 of the original interface (boxes + message box); the menu swaps rows 10-19
+// for the blue move boxes (rows 30-39), as the original does by scrolling.
+static void FillBox(u16 *map, u8 x, u8 y, u8 w, u8 h)
+{
+    u32 i, j;
+    for (j = 0; j < h; j++)
+    {
+        for (i = 0; i < w; i++)
+        {
+            u16 t = BOX_C;
+            if (j == 0)          t = (i == 0) ? BOX_TL : (i == w - 1) ? BOX_TR : BOX_T;
+            else if (j == h - 1) t = (i == 0) ? BOX_BL : (i == w - 1) ? BOX_BR : BOX_B;
+            else if (i == 0)     t = BOX_L;
+            else if (i == w - 1) t = BOX_R;
+            map[(y + j) * 32 + x + i] = t;
+        }
+    }
+}
+
+static void SetLayout(u8 layout)
+{
+    u16 *map = GetBgTilemapBuffer(2);
+    u32 i;
+    memcpy(map, sScreen->iface, 32 * 20 * 2);
+    if (layout == LAYOUT_MENU)
+    {
+        memcpy(map + 32 * 10, sScreen->iface + 32 * 30, 32 * 10 * 2);
+        // the "/ APPEAL JAM" labels belong to the original heart display: keep the box plain
+        for (i = 17; i <= 20; i++)
+            map[11 * 32 + i] = map[12 * 32 + i] = BOX_C;
+    }
+    else if (layout == LAYOUT_RESULTS)
+    {
+        FillBox(map, 0, 0, 30, 14);
+        FillBox(map, 18, 14, 12, 6);
+    }
+    sScreen->layout = layout;
+    CopyBgTilemapBufferToVram(2);
+}
+
 static void Print(u8 win, u8 font, const u8 *str, u8 x, u8 y, const u8 *colors)
 {
     AddTextPrinterParameterized3(win, font, x, y, colors, TEXT_SKIP_DRAW, str);
+}
+
+static void PrintRight(u8 win, u8 font, const u8 *str, u8 right, u8 y, const u8 *colors)
+{
+    s32 w = GetStringWidth(font, str, 0);
+    Print(win, font, str, (w < right) ? right - w : 0, y, colors);
 }
 
 // "12,3" from a value where 100 = 1.0
@@ -293,85 +432,128 @@ static u8 *FormatPA(u8 *dst, s32 v)
     return dst;
 }
 
-static void DrawHeader(void)
+// ---------------------------------------------------------------- judges, audience, performer
+static void CreateStageSprites(void)
 {
-    struct ContestEngine *ce = gContestEngine;
-    u8 *s = sScreen->buffer;
+    u32 j, k;
+    LoadCompressedSpriteSheet(&sSheet_Judge);
+    LoadCompressedSpriteSheet(&sSheet_Symbols);
+    LoadCompressedSpriteSheet(&sSheet_Applause);
+    LoadSpritePalette(&sPal_Symbols);
+    LoadSpritePalette(&sPal_Applause);
+    for (j = 0; j < CE_JUDGES; j++)
+    {
+        struct SpritePalette pal;
+        struct SpriteTemplate t = sTemplate_Judge;
+        u8 id;
+        for (k = 0; k < 16; k++)
+            sScreen->judgePals[j][k] = gContest2Pal[k];
+        sScreen->judgePals[j][8] = sJudgeJacket[j][0];
+        sScreen->judgePals[j][9] = sJudgeJacket[j][1];
+        pal.data = sScreen->judgePals[j];
+        pal.tag = TAG_CE_JUDGE_PAL + j;
+        LoadSpritePalette(&pal);
+        t.paletteTag = TAG_CE_JUDGE_PAL + j;
+        // drawn from the left so each desk overlaps the previous one, as one long desk
+        sScreen->judgeSpriteIds[j] = CreateSprite(&t, sJudgeX[j], JUDGE_Y, 30 - j);
+        id = CreateSprite(&sTemplate_Symbol, sJudgeX[j] - 16, 10, 1);
+        gSprites[id].invisible = TRUE;
+        gSprites[id].data[0] = gSprites[id].oam.tileNum;
+        sScreen->symbolSpriteIds[j] = id;
+    }
+    sScreen->applauseSpriteId = CreateSprite(&sTemplate_Applause, 32, 96, 1);
+}
+
+static void DestroyStageSprites(void)
+{
+    u32 j;
+    for (j = 0; j < CE_JUDGES; j++)
+    {
+        DestroySprite(&gSprites[sScreen->judgeSpriteIds[j]]);
+        DestroySprite(&gSprites[sScreen->symbolSpriteIds[j]]);
+    }
+    DestroySprite(&gSprites[sScreen->applauseSpriteId]);
+}
+
+static void SetStageSpritesVisible(bool8 visible)
+{
+    u32 j;
+    for (j = 0; j < CE_JUDGES; j++)
+    {
+        gSprites[sScreen->judgeSpriteIds[j]].invisible = !visible;
+        if (!visible)
+            gSprites[sScreen->symbolSpriteIds[j]].invisible = TRUE;
+    }
+    gSprites[sScreen->applauseSpriteId].invisible = !visible;
+}
+
+// the original APPLAUSE meter: five circles, filled up to the audience level
+static void DrawAudience(void)
+{
+    struct Sprite *sprite = &gSprites[sScreen->applauseSpriteId];
     u32 i;
-    FillWindowPixelBuffer(WIN_HEADER, PIXEL_FILL(0));
-    s = StringCopy(s, sCategoryNames[ce->category]);
-    s = StringCopy(s, COMPOUND_STRING("  RODADA "));
-    s = ConvertIntToDecimalStringN(s, min(ce->round + 1, CE_ROUNDS), STR_CONV_MODE_LEFT_ALIGN, 1);
-    s = StringCopy(s, COMPOUND_STRING("/5"));
-    Print(WIN_HEADER, FONT_SMALL, sScreen->buffer, 4, 2, sColorLight);
-    Print(WIN_HEADER, FONT_SMALL, COMPOUND_STRING("PLATEIA"), 150, 2, sColorLight);
     for (i = 0; i < 5; i++)
     {
-        FillWindowPixelRect(WIN_HEADER, PIXEL_FILL(TEXT_COLOR_DARK_GRAY), 190 + i * 9, 4, 7, 7);
-        FillWindowPixelRect(WIN_HEADER, PIXEL_FILL(i < ce->audience ? TEXT_COLOR_RED : TEXT_COLOR_LIGHT_GRAY), 191 + i * 9, 5, 5, 5);
+        const u8 *src = (i < gContestEngine->audience) ? &gContestApplauseMeterGfx[64] : gContestApplauseMeterGfx;
+        CpuCopy32(src, (void *)(OBJ_VRAM0 + (sprite->oam.tileNum + 17 + i) * 32), 32);
+        CpuCopy32(src + 32, (void *)(OBJ_VRAM0 + (sprite->oam.tileNum + 25 + i) * 32), 32);
     }
-    CopyWindowToVram(WIN_HEADER, COPYWIN_FULL);
 }
 
+// live reaction of each judge, with the original bubble symbols
 static void DrawJudges(const s8 *reactions)
 {
-    static const u8 sJudgeX[CE_JUDGES] = { 26, 60, 94 };
     u32 j;
-    FillWindowPixelBuffer(WIN_JUDGES, PIXEL_FILL(0));
-    if (reactions != NULL)
+    for (j = 0; j < CE_JUDGES; j++)
     {
-        for (j = 0; j < CE_JUDGES; j++)
+        struct Sprite *sprite = &gSprites[sScreen->symbolSpriteIds[j]];
+        u8 sym;
+        if (reactions == NULL || reactions[j] == 0)
         {
-            u8 *s = sScreen->buffer;
-            const u8 *colors = sColorBox;
-            s8 v = reactions[j];
-            if (v > 0)
-            {
-                *s++ = CHAR_PLUS;
-                colors = sColorBoxGreen;
-            }
-            else if (v < 0)
-            {
-                *s++ = CHAR_HYPHEN;
-                colors = sColorBoxRed;
-            }
-            s = ConvertIntToDecimalStringN(s, v < 0 ? -v : v, STR_CONV_MODE_LEFT_ALIGN, 1);
-            // a small speech bubble under each judge
-            FillWindowPixelRect(WIN_JUDGES, PIXEL_FILL(TEXT_COLOR_DARK_GRAY), sJudgeX[j] - 3, 0, 17, 12);
-            FillWindowPixelRect(WIN_JUDGES, PIXEL_FILL(TEXT_COLOR_WHITE), sJudgeX[j] - 2, 1, 15, 10);
-            Print(WIN_JUDGES, FONT_SMALL, sScreen->buffer, sJudgeX[j] + (v == 0 ? 2 : 0), 0, colors);
+            sprite->invisible = TRUE;
+            continue;
         }
+        if (reactions[j] >= 2)       sym = SYM_DOUBLE_EXCLAIM;
+        else if (reactions[j] == 1)  sym = SYM_EXCLAIM;
+        else if (reactions[j] == -1) sym = SYM_QUESTION;
+        else                         sym = SYM_SWIRL;
+        sprite->oam.tileNum = sprite->data[0] + sym * 4;
+        sprite->invisible = FALSE;
     }
-    CopyWindowToVram(WIN_JUDGES, COPYWIN_FULL);
 }
 
+// ---------------------------------------------------------------- contestant boxes
 static void DrawCard(u8 i)
 {
     struct ContestEngine *ce = gContestEngine;
     struct CEParticipant *p = &ce->p[i];
-    u8 win = WIN_CARD0 + i;
     u8 *s;
     u32 k;
 
-    FillWindowPixelBuffer(win, PIXEL_FILL(0));
-    Print(win, FONT_SMALL, p->nickname, 0, 0, i == CE_PLAYER ? sColorBlue : sColorDark);
-    // execution position of this round
+    FillWindowPixelBuffer(WIN_NAME0 + i, PIXEL_FILL(0));
+    Print(WIN_NAME0 + i, FONT_NARROW, p->nickname, 5, 1, sColorDark);
+    s = FormatPA(sScreen->buffer, p->pa);
+    StringCopy(s, COMPOUND_STRING(" PA"));
+    PrintRight(WIN_NAME0 + i, FONT_NARROW, sScreen->buffer, 94, 1, i == CE_PLAYER ? sColorBlue : sColorDark);
+    CopyWindowToVram(WIN_NAME0 + i, COPYWIN_GFX);
+
+    // execution position of this round, inside the small square of the box
+    FillWindowPixelBuffer(WIN_ORD0 + i, PIXEL_FILL(0));
     for (k = 0; k < CE_PARTICIPANTS; k++)
     {
         if (ce->order[k] == i && ce->round < CE_ROUNDS && sScreen->state >= ST_SEALED && sScreen->state <= ST_ROUND_END)
         {
-            s = ConvertIntToDecimalStringN(sScreen->buffer, k + 1, STR_CONV_MODE_LEFT_ALIGN, 1);
-            StringCopy(s, COMPOUND_STRING("º"));
-            Print(win, FONT_SMALL, sScreen->buffer, 51, 0, p->acted ? sColorDark : sColorRed);
+            ConvertIntToDecimalStringN(sScreen->buffer, k + 1, STR_CONV_MODE_LEFT_ALIGN, 1);
+            Print(WIN_ORD0 + i, FONT_NORMAL, sScreen->buffer, 5, 0, p->acted ? sColorDark : sColorRed);
         }
     }
-    s = FormatPA(sScreen->buffer, p->pa);
-    StringCopy(s, COMPOUND_STRING(" PA"));
-    Print(win, FONT_SMALL, sScreen->buffer, 0, 12, sColorDark);
+    CopyWindowToVram(WIN_ORD0 + i, COPYWIN_GFX);
+
     // one status, by priority: combo, a condition, nervousness
+    FillWindowPixelBuffer(WIN_STAT0 + i, PIXEL_FILL(0));
     if (p->combo.active)
     {
-        Print(win, FONT_SMALL, COMPOUND_STRING("COMBO"), 38, 12, sColorGreen);
+        Print(WIN_STAT0 + i, FONT_NARROW, COMPOUND_STRING("COMBO"), 2, 1, sColorGreen);
     }
     else
     {
@@ -380,16 +562,16 @@ static void DrawCard(u8 i)
                 break;
         if (k < CE_COND_COUNT)
         {
-            Print(win, FONT_SMALL, sConditionShort[k], 44, 12, sColorRed);
+            Print(WIN_STAT0 + i, GetFontIdToFit(sConditionNames[k], FONT_NARROW, 0, 60), sConditionNames[k], 2, 1, sColorRed);
         }
         else if (p->nerv >= 10)
         {
-            s = StringCopy(sScreen->buffer, COMPOUND_STRING("N"));
+            s = StringCopy(sScreen->buffer, COMPOUND_STRING("Nervos. "));
             ConvertIntToDecimalStringN(s, p->nerv, STR_CONV_MODE_LEFT_ALIGN, 3);
-            Print(win, FONT_SMALL, sScreen->buffer, 44, 12, sColorRed);
+            Print(WIN_STAT0 + i, FONT_NARROW, sScreen->buffer, 2, 1, sColorRed);
         }
     }
-    CopyWindowToVram(win, COPYWIN_FULL);
+    CopyWindowToVram(WIN_STAT0 + i, COPYWIN_GFX);
 }
 
 static void DrawCards(void)
@@ -399,6 +581,26 @@ static void DrawCards(void)
         DrawCard(i);
 }
 
+static void PutCardWindows(u8 count)
+{
+    u32 i;
+    for (i = 0; i < CE_PARTICIPANTS; i++)
+    {
+        if (i < count)
+        {
+            PutWindowTilemap(WIN_NAME0 + i);
+            PutWindowTilemap(WIN_STAT0 + i);
+            PutWindowTilemap(WIN_ORD0 + i);
+        }
+        else
+        {
+            ClearWindowTilemap(WIN_NAME0 + i);
+            ClearWindowTilemap(WIN_STAT0 + i);
+            ClearWindowTilemap(WIN_ORD0 + i);
+        }
+    }
+}
+
 static void ShowPerformer(u8 who)
 {
     struct CEParticipant *p = &gContestEngine->p[who];
@@ -406,10 +608,10 @@ static void ShowPerformer(u8 who)
         return;
     if (sScreen->picSpriteId != SPRITE_NONE)
         FreeAndDestroyMonPicSprite(sScreen->picSpriteId);
-    sScreen->picSpriteId = CreateMonPicSprite(p->species, p->isShiny, p->personality, TRUE, 68, 82, 15, TAG_NONE);
+    sScreen->picSpriteId = CreateMonPicSprite(p->species, p->isShiny, p->personality, TRUE, PERFORMER_X, PERFORMER_Y, 15, TAG_NONE);
     sScreen->picSpecies = p->species;
     if (sScreen->picSpriteId != SPRITE_NONE)
-        gSprites[sScreen->picSpriteId].oam.priority = 1;
+        gSprites[sScreen->picSpriteId].oam.priority = 2;  // in front of the judges, behind the boxes
 }
 
 static void HidePerformer(void)
@@ -420,28 +622,68 @@ static void HidePerformer(void)
     sScreen->picSpecies = SPECIES_NONE;
 }
 
-static void ClearBottom(void)
+// ---------------------------------------------------------------- message box
+// back to the stage view: pink message box and the four boxes
+static void ShowStageLayout(void)
 {
-    u32 i;
-    ClearStdWindowAndFrameToTransparent(WIN_MSG, FALSE);
-    if (!sScreen->resultsShown)  // the choice frames share row 12 with the results box
-    {
-        ClearStdWindowAndFrameToTransparent(WIN_LEFT, FALSE);
-        ClearStdWindowAndFrameToTransparent(WIN_RIGHT, FALSE);
-        for (i = WIN_CARD0; i <= WIN_CARD3; i++)  // the choice frames overlap the last card
-            PutWindowTilemap(i);
-        PutWindowTilemap(WIN_JUDGES);
-    }
+    if (sScreen->layout != LAYOUT_MENU)  // the results keep their own layout
+        return;
+    ClearWindowTilemap(WIN_MLIST);
+    ClearWindowTilemap(WIN_MINFO);
+    ClearWindowTilemap(WIN_MDESC);
+    PutCardWindows(CE_PARTICIPANTS);
+    PutWindowTilemap(WIN_MSG);
+    SetLayout(LAYOUT_STAGE);
     CopyBgTilemapBufferToVram(0);
+}
+
+// word wrap for the narrow original box: two lines per page, then a prompt
+static void WrapMessage(u8 *dst, const u8 *src)
+{
+    u8 word[40];
+    s32 lineW = 0, spaceW = GetStringWidth(FONT_NORMAL, COMPOUND_STRING(" "), 0);
+    u32 lines = 1, n;
+    u8 *start = dst;
+
+    while (*src != EOS)
+    {
+        while (*src == CHAR_SPACE || *src == CHAR_NEWLINE)
+            src++;
+        if (*src == EOS)
+            break;
+        for (n = 0; *src != EOS && *src != CHAR_SPACE && *src != CHAR_NEWLINE && n < sizeof(word) - 1; n++)
+            word[n] = *src++;
+        word[n] = EOS;
+        {
+            s32 w = GetStringWidth(FONT_NORMAL, word, 0);
+            if (dst != start)
+            {
+                if (lineW + spaceW + w > MSG_WIDTH)
+                {
+                    *dst++ = (lines % 2 == 0) ? CHAR_PROMPT_CLEAR : CHAR_NEWLINE;
+                    lines++;
+                    lineW = 0;
+                }
+                else
+                {
+                    *dst++ = CHAR_SPACE;
+                    lineW += spaceW;
+                }
+            }
+            dst = StringCopy(dst, word);
+            lineW += w;
+        }
+    }
+    *dst = EOS;
 }
 
 static void ShowMessage(const u8 *str)
 {
-    ClearBottom();
-    DrawStdFrameWithCustomTileAndPalette(WIN_MSG, FALSE, FRAME_TILE, FRAME_PAL);
-    FillWindowPixelBuffer(WIN_MSG, PIXEL_FILL(TEXT_COLOR_WHITE));
-    StringExpandPlaceholders(gStringVar4, str);
-    AddTextPrinterParameterized(WIN_MSG, FONT_NORMAL, gStringVar4, 0, 1, min(GetPlayerTextSpeedDelay(), 1), NULL);
+    ShowStageLayout();
+    StringExpandPlaceholders(gStringVar3, str);
+    WrapMessage(gStringVar4, gStringVar3);
+    FillWindowPixelBuffer(WIN_MSG, PIXEL_FILL(0));
+    AddTextPrinterParameterized2(WIN_MSG, FONT_NORMAL, gStringVar4, min(GetPlayerTextSpeedDelay(), 1), NULL, TC_DARK, TEXT_COLOR_TRANSPARENT, TC_SHADOW);
     PutWindowTilemap(WIN_MSG);
     CopyWindowToVram(WIN_MSG, COPYWIN_FULL);
     CopyBgTilemapBufferToVram(0);
@@ -461,7 +703,7 @@ static bool8 MessageDone(void)
     return FALSE;
 }
 
-// ---------------------------------------------------------------- choice menus
+// ---------------------------------------------------------------- choice menus (original blue boxes)
 static void DrawMoveMenu(void)
 {
     struct CEParticipant *p = &gContestEngine->p[CE_PLAYER];
@@ -469,99 +711,108 @@ static void DrawMoveMenu(void)
     u32 i;
     u8 *s;
 
-    FillWindowPixelBuffer(WIN_LEFT, PIXEL_FILL(TEXT_COLOR_WHITE));
+    FillWindowPixelBuffer(WIN_MLIST, PIXEL_FILL(0));
     for (i = 0; i < MAX_MON_MOVES; i++)
     {
-        u8 x = (i % 2) * 64, y = 4 + (i / 2) * 22;
-        if (p->moves[i] == MOVE_NONE)
-        {
-            Print(WIN_LEFT, FONT_NARROW, COMPOUND_STRING("-"), x + 8, y, sColorBox);
-            continue;
-        }
+        u8 y = 1 + i * 16;
         if (i == sScreen->moveCursor)
-            Print(WIN_LEFT, FONT_NARROW, COMPOUND_STRING("▶"), x, y, sColorBox);
-        Print(WIN_LEFT, FONT_NARROW, GetMoveName(p->moves[i]), x + 8, y, sColorBox);
+            Print(WIN_MLIST, FONT_NARROW, COMPOUND_STRING("▶"), 0, y, sColorWhite);
+        if (p->moves[i] == MOVE_NONE)
+            Print(WIN_MLIST, FONT_NARROW, COMPOUND_STRING("-"), 8, y, sColorDisabled);
+        else
+            Print(WIN_MLIST, FONT_NARROW, GetMoveName(p->moves[i]), 8, y,
+                  CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, p->moves[i]) ? sColorMint : sColorWhite);
     }
-    CopyWindowToVram(WIN_LEFT, COPYWIN_GFX);
+    CopyWindowToVram(WIN_MLIST, COPYWIN_GFX);
 
-    FillWindowPixelBuffer(WIN_RIGHT, PIXEL_FILL(TEXT_COLOR_WHITE));
+    FillWindowPixelBuffer(WIN_MINFO, PIXEL_FILL(0));
+    FillWindowPixelBuffer(WIN_MDESC, PIXEL_FILL(0));
     if (move != MOVE_NONE)
     {
         const struct CEMoveCondition *mc = CE_GetMoveCondition(move);
         u8 cat = CE_GetMoveCategory(move);
-        Print(WIN_RIGHT, FONT_SMALL, sCategoryNames[cat], 0, 0, cat == gContestEngine->category ? sColorBoxRed : sColorBox);
+        Print(WIN_MINFO, FONT_NORMAL, sCategoryNames[cat], 2, 0, cat == gContestEngine->category ? sColorYellow : sColorWhite);
         s = StringCopy(sScreen->buffer, COMPOUND_STRING("PA "));
-        ConvertIntToDecimalStringN(s, CE_GetPABase(move), STR_CONV_MODE_LEFT_ALIGN, 1);
-        Print(WIN_RIGHT, FONT_SMALL, sScreen->buffer, 56, 0, sColorBox);
+        s = ConvertIntToDecimalStringN(s, CE_GetPABase(move), STR_CONV_MODE_LEFT_ALIGN, 1);
         if (CE_GetInterference(move))
         {
-            s = StringCopy(sScreen->buffer, COMPOUND_STRING("Interf. "));
+            s = StringCopy(s, COMPOUND_STRING("  Interf. "));
             ConvertIntToDecimalStringN(s, CE_GetInterference(move), STR_CONV_MODE_LEFT_ALIGN, 1);
-            Print(WIN_RIGHT, FONT_SMALL, sScreen->buffer, 0, 12, sColorBox);
         }
-        else
-        {
-            Print(WIN_RIGHT, FONT_SMALL, COMPOUND_STRING("Sem interferência"), 0, 12, sColorGrey);
-        }
+        PrintRight(WIN_MINFO, FONT_NORMAL, sScreen->buffer, 142, 0, sColorWhite);
+
         if (CE_MoveContinuesCombo(gContestEngine, CE_PLAYER, move))
-            Print(WIN_RIGHT, FONT_SMALL, COMPOUND_STRING("Continua o combo!"), 0, 24, sColorBoxBlue);
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Continua o seu combo!"), 2, 0, sColorMint);
         else if (CE_GetComboKey(move))
-            Print(WIN_RIGHT, FONT_SMALL, COMPOUND_STRING("Pode iniciar combo"), 0, 24, sColorBox);
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Pode iniciar um combo."), 2, 0, sColorWhite);
+        else
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Não inicia combos."), 2, 0, sColorDisabled);
         if (mc != NULL)
         {
-            s = StringCopy(sScreen->buffer, sConditionNames[mc->condition]);
+            s = StringCopy(sScreen->buffer, COMPOUND_STRING("Causa "));
+            s = StringCopy(s, sConditionNames[mc->condition]);
             *s++ = CHAR_SPACE;
             s = ConvertIntToDecimalStringN(s, mc->chance, STR_CONV_MODE_LEFT_ALIGN, 3);
             StringCopy(s, COMPOUND_STRING("%"));
-            Print(WIN_RIGHT, FONT_SMALL, sScreen->buffer, 0, 36, sColorBoxRed);
+            Print(WIN_MDESC, FONT_NORMAL, sScreen->buffer, 2, 16, sColorPink);
+        }
+        else if (!CE_GetInterference(move))
+        {
+            Print(WIN_MDESC, FONT_NORMAL, COMPOUND_STRING("Sem interferência."), 2, 16, sColorDisabled);
         }
     }
-    CopyWindowToVram(WIN_RIGHT, COPYWIN_GFX);
+    CopyWindowToVram(WIN_MINFO, COPYWIN_GFX);
+    CopyWindowToVram(WIN_MDESC, COPYWIN_GFX);
 }
 
 static void DrawIntentMenu(void)
 {
+    struct CEParticipant *p = &gContestEngine->p[CE_PLAYER];
     u32 i;
     u8 reason;
     u8 *s;
-    FillWindowPixelBuffer(WIN_LEFT, PIXEL_FILL(TEXT_COLOR_WHITE));
+    FillWindowPixelBuffer(WIN_MLIST, PIXEL_FILL(0));
     for (i = 0; i < CE_INTENT_COUNT; i++)
     {
-        u8 x = (i % 2) * 64, y = 2 + (i / 2) * 15;
+        u8 y = i * 12;
         bool8 ok = CE_CheckIntent(gContestEngine, CE_PLAYER, sScreen->moveCursor, i) == CE_REASON_OK;
         if (i == sScreen->intentCursor)
-            Print(WIN_LEFT, FONT_SMALL, COMPOUND_STRING("▶"), x, y, sColorBox);
-        Print(WIN_LEFT, FONT_SMALL, sIntentNames[i], x + 8, y, ok ? sColorBox : sColorGrey);
+            Print(WIN_MLIST, FONT_SMALL, COMPOUND_STRING("▶"), 0, y, sColorWhite);
+        Print(WIN_MLIST, FONT_SMALL, sIntentNames[i], 8, y, ok ? sColorWhite : sColorDisabled);
     }
-    CopyWindowToVram(WIN_LEFT, COPYWIN_GFX);
+    CopyWindowToVram(WIN_MLIST, COPYWIN_GFX);
 
-    FillWindowPixelBuffer(WIN_RIGHT, PIXEL_FILL(TEXT_COLOR_WHITE));
+    FillWindowPixelBuffer(WIN_MINFO, PIXEL_FILL(0));
+    FillWindowPixelBuffer(WIN_MDESC, PIXEL_FILL(0));
+    Print(WIN_MINFO, FONT_NORMAL, GetMoveName(p->moves[sScreen->moveCursor]), 2, 0, sColorYellow);
     reason = CE_CheckIntent(gContestEngine, CE_PLAYER, sScreen->moveCursor, sScreen->intentCursor);
     if (reason != CE_REASON_OK)
     {
-        Print(WIN_RIGHT, FONT_SMALL, sReasons[reason], 0, 0, sColorBoxRed);
+        Print(WIN_MDESC, FONT_NORMAL, sReasons[reason], 2, 0, sColorPink);
     }
     else
     {
         s16 eff = CE_PreviewEfficiency(gContestEngine, CE_PLAYER, sScreen->moveCursor, sScreen->intentCursor);
-        Print(WIN_RIGHT, FONT_SMALL, sIntentDescs[sScreen->intentCursor], 0, 0, sColorBox);
+        Print(WIN_MDESC, FONT_NORMAL, sIntentDescs[sScreen->intentCursor], 2, 0, sColorWhite);
         s = StringCopy(sScreen->buffer, COMPOUND_STRING("Efic. "));
         if (eff >= 0)
             *s++ = CHAR_PLUS;
         s = FormatPA(s, eff);
         StringCopy(s, COMPOUND_STRING("%"));
-        Print(WIN_RIGHT, FONT_SMALL, sScreen->buffer, 0, 36, eff < 0 ? sColorBoxRed : sColorBoxBlue);
+        PrintRight(WIN_MINFO, FONT_NORMAL, sScreen->buffer, 142, 0, eff < 0 ? sColorPink : sColorMint);
     }
-    CopyWindowToVram(WIN_RIGHT, COPYWIN_GFX);
+    CopyWindowToVram(WIN_MINFO, COPYWIN_GFX);
+    CopyWindowToVram(WIN_MDESC, COPYWIN_GFX);
 }
 
 static void OpenChoiceWindows(void)
 {
-    ClearBottom();
-    DrawStdFrameWithCustomTileAndPalette(WIN_LEFT, FALSE, FRAME_TILE, FRAME_PAL);
-    DrawStdFrameWithCustomTileAndPalette(WIN_RIGHT, FALSE, FRAME_TILE, FRAME_PAL);
-    PutWindowTilemap(WIN_LEFT);
-    PutWindowTilemap(WIN_RIGHT);
+    ClearWindowTilemap(WIN_MSG);
+    PutCardWindows(2);  // as in the original, the move boxes cover the lower two contestants
+    SetLayout(LAYOUT_MENU);
+    PutWindowTilemap(WIN_MLIST);
+    PutWindowTilemap(WIN_MINFO);
+    PutWindowTilemap(WIN_MDESC);
     CopyBgTilemapBufferToVram(0);
 }
 
@@ -687,40 +938,54 @@ static void DrawResults(void)
     u32 i;
     u8 *s;
     HidePerformer();
+    SetStageSpritesVisible(FALSE);
     sScreen->resultsShown = TRUE;
-    for (i = 0; i < CE_PARTICIPANTS; i++)
-        if (sScreen->iconSpriteIds[i] != SPRITE_NONE)
-            gSprites[sScreen->iconSpriteIds[i]].invisible = TRUE;
-    ClearWindowTilemap(WIN_JUDGES);
-    DrawStdFrameWithCustomTileAndPalette(WIN_RESULT, FALSE, FRAME_TILE, FRAME_PAL);
-    FillWindowPixelBuffer(WIN_RESULT, PIXEL_FILL(TEXT_COLOR_WHITE));
-    Print(WIN_RESULT, FONT_SMALL, COMPOUND_STRING("RESULTADO"), 4, 2, sColorBoxRed);
-    Print(WIN_RESULT, FONT_SMALL, COMPOUND_STRING("PA"), 110, 2, sColorBox);
-    Print(WIN_RESULT, FONT_SMALL, COMPOUND_STRING("Jurados"), 136, 2, sColorBox);
-    Print(WIN_RESULT, FONT_SMALL, COMPOUND_STRING("Total"), 184, 2, sColorBox);
+    PutCardWindows(0);
+    ClearWindowTilemap(WIN_MLIST);
+    ClearWindowTilemap(WIN_MINFO);
+    ClearWindowTilemap(WIN_MDESC);
+    SetLayout(LAYOUT_RESULTS);
+
+    FillWindowPixelBuffer(WIN_RESULT, PIXEL_FILL(0));
+    Print(WIN_RESULT, FONT_NORMAL, COMPOUND_STRING("RESULTADO"), 4, 2, sColorYellow);
+    Print(WIN_RESULT, FONT_SMALL, COMPOUND_STRING("PA"), 112, 4, sColorWhite);
+    Print(WIN_RESULT, FONT_SMALL, COMPOUND_STRING("Jurados"), 140, 4, sColorWhite);
+    Print(WIN_RESULT, FONT_SMALL, COMPOUND_STRING("Total"), 190, 4, sColorWhite);
     for (i = 0; i < CE_PARTICIPANTS; i++)
     {
         u8 who = ce->ranking[i];
-        u8 y = 18 + i * 14;
-        const u8 *colors = (who == CE_PLAYER) ? sColorBoxBlue : sColorBox;
+        u8 y = 22 + i * 17;
+        const u8 *colors = (who == CE_PLAYER) ? sColorMint : sColorWhite;
         s = ConvertIntToDecimalStringN(sScreen->buffer, i + 1, STR_CONV_MODE_LEFT_ALIGN, 1);
         StringCopy(s, COMPOUND_STRING("º"));
-        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 4, y, colors);
+        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 4, y, i == 0 ? sColorYellow : colors);
         Print(WIN_RESULT, FONT_NORMAL, ce->p[who].nickname, 22, y, colors);
         ConvertIntToDecimalStringN(sScreen->buffer, ce->finalPA[who], STR_CONV_MODE_LEFT_ALIGN, 3);
-        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 110, y, colors);
+        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 112, y, colors);
         s = sScreen->buffer;
         if (ce->judgeAdjust[who] > 0)
             *s++ = CHAR_PLUS;
         else if (ce->judgeAdjust[who] < 0)
             *s++ = CHAR_HYPHEN;
         ConvertIntToDecimalStringN(s, ce->judgeAdjust[who] < 0 ? -ce->judgeAdjust[who] : ce->judgeAdjust[who], STR_CONV_MODE_LEFT_ALIGN, 1);
-        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 146, y, ce->judgeAdjust[who] < 0 ? sColorBoxRed : colors);
+        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 148, y, ce->judgeAdjust[who] < 0 ? sColorPink : colors);
         ConvertIntToDecimalStringN(sScreen->buffer, ce->finalTotal[who], STR_CONV_MODE_LEFT_ALIGN, 3);
-        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 188, y, colors);
+        Print(WIN_RESULT, FONT_NORMAL, sScreen->buffer, 192, y, colors);
     }
     PutWindowTilemap(WIN_RESULT);
     CopyWindowToVram(WIN_RESULT, COPYWIN_FULL);
+
+    // the player's place, in the small box beside the message
+    FillWindowPixelBuffer(WIN_RSIDE, PIXEL_FILL(0));
+    for (i = 0; i < CE_PARTICIPANTS; i++)
+        if (ce->ranking[i] == CE_PLAYER)
+            break;
+    Print(WIN_RSIDE, FONT_NORMAL, ce->p[CE_PLAYER].nickname, 2, 0, sColorWhite);
+    s = ConvertIntToDecimalStringN(sScreen->buffer, i + 1, STR_CONV_MODE_LEFT_ALIGN, 1);
+    StringCopy(s, COMPOUND_STRING("º lugar"));
+    Print(WIN_RSIDE, FONT_NORMAL, sScreen->buffer, 2, 16, i == 0 ? sColorYellow : sColorMint);
+    PutWindowTilemap(WIN_RSIDE);
+    CopyWindowToVram(WIN_RSIDE, COPYWIN_FULL);
     CopyBgTilemapBufferToVram(0);
 }
 
@@ -763,7 +1028,7 @@ static void Task_ContestEngine(u8 taskId)
             sScreen->state = ST_ROUND_INTRO;
         break;
     case ST_ROUND_INTRO:
-        DrawHeader();
+        DrawAudience();
         DrawJudges(NULL);
         DrawCards();
         ShowPerformer(CE_PLAYER);
@@ -826,7 +1091,7 @@ static void Task_ContestEngine(u8 taskId)
         else if (JOY_NEW(B_BUTTON))
         {
             PlaySE(SE_SELECT);
-            DrawMoveMenu();
+            DrawMoveMenu();  // back to the move list
             sScreen->state = ST_CHOOSE_MOVE;
         }
         else if (JOY_NEW(A_BUTTON))
@@ -870,7 +1135,7 @@ static void Task_ContestEngine(u8 taskId)
         {
             if (sScreen->msgIndex == sScreen->paMsgIndex)
             {
-                DrawHeader();
+                DrawAudience();
                 DrawCards();
             }
             if (sScreen->msgIndex < sScreen->msgCount)
@@ -885,8 +1150,6 @@ static void Task_ContestEngine(u8 taskId)
         if (ce->round >= CE_ROUNDS)
         {
             CE_Finish(ce);
-            DrawHeader();
-            DrawCards();
             DrawResults();
             StringCopy(gStringVar1, ce->p[ce->ranking[0]].nickname);
             ShowMessage(COMPOUND_STRING("{STR_VAR_1} venceu o Concurso!\nPA + avaliação dos jurados."));
@@ -909,12 +1172,12 @@ static void Task_ContestEngine(u8 taskId)
         if (!gPaletteFade.active)
         {
             HidePerformer();
-            for (i = 0; i < CE_PARTICIPANTS; i++)
-                if (sScreen->iconSpriteIds[i] != SPRITE_NONE)
-                    FreeAndDestroyMonIconSprite(&gSprites[sScreen->iconSpriteIds[i]]);
-            FreeMonIconPalettes();
+            DestroyStageSprites();
+            FreeAllSpritePalettes();
+            ResetSpriteData();
             FreeAllWindowBuffers();
-            Free(GetBgTilemapBuffer(0));
+            for (i = 0; i < ARRAY_COUNT(sBgTemplates); i++)
+                Free(GetBgTilemapBuffer(sBgTemplates[i].bg));
             TRY_FREE_AND_SET_NULL(gContestEngine);
             TRY_FREE_AND_SET_NULL(sScreen);
             DestroyTask(taskId);
@@ -931,7 +1194,8 @@ static void CB2_InitContestEngine(void)
     ResetVramOamAndBgCntRegs();
     ResetBgsAndClearDma3BusyFlags(0);
     InitBgsFromTemplates(0, sBgTemplates, ARRAY_COUNT(sBgTemplates));
-    SetBgTilemapBuffer(0, AllocZeroed(BG_SCREEN_SIZE));
+    for (i = 0; i < ARRAY_COUNT(sBgTemplates); i++)
+        SetBgTilemapBuffer(sBgTemplates[i].bg, AllocZeroed(BG_SCREEN_SIZE));
     ResetAllBgsCoordinates();
     ScanlineEffect_Stop();
     ResetTasks();
@@ -940,31 +1204,35 @@ static void CB2_InitContestEngine(void)
     FreeAllSpritePalettes();
     DmaClearLarge16(3, (void *)VRAM, VRAM_SIZE, 0x1000);
 
-    LoadBgTiles(3, sStageGfx, sizeof(sStageGfx), 0);
-    LoadBgTilemap(3, sStageTilemap, sizeof(sStageTilemap), 0);
-    LoadPalette(sStagePal, BG_PLTT_ID(0), PLTT_SIZE_4BPP);
-    LoadPalette(sStagePal, BG_PLTT_ID(1), PLTT_SIZE_4BPP);
+    // the original contest stage: audience and floor (BG3) and the interface boxes (BG2)
+    DecompressDataWithHeaderVram(gContestInterfaceGfx, (void *)BG_CHAR_ADDR(0));
+    DecompressDataWithHeaderVram(gContestAudienceGfx, (void *)(BG_CHAR_ADDR(0) + 256 * TILE_SIZE_4BPP));
+    CopyToBgTilemapBuffer(3, gContestAudienceTilemap, 0, 0);
+    CopyBgTilemapBufferToVram(3);
+    DecompressDataWithHeaderWram(gContestInterfaceTilemap, sScreen->iface);
+    LoadPalette(gContestInterfaceAudiencePalette, BG_PLTT_OFFSET, BG_PLTT_SIZE);
+    // box rows use palettes 5-8 and the green one (8) marks the player: the player is the first box
+    CpuCopy16(&gPlttBufferUnfaded[BG_PLTT_ID(5)], &gPlttBufferUnfaded[BG_PLTT_ID(8)], PLTT_SIZE_4BPP);
+    CpuCopy16(&gPlttBufferFaded[BG_PLTT_ID(8)], &gPlttBufferUnfaded[BG_PLTT_ID(5)], PLTT_SIZE_4BPP);
+    LoadPalette(sTextPal, BG_PLTT_ID(TEXT_PAL), PLTT_SIZE_4BPP);
+    SetLayout(LAYOUT_STAGE);
+
     InitWindows(sWindowTemplates);
     DeactivateAllTextPrinters();
-    LoadUserWindowBorderGfx(WIN_MSG, FRAME_TILE, BG_PLTT_ID(FRAME_PAL));
-    LoadPalette(GetOverworldTextboxPalettePtr(), BG_PLTT_ID(TEXT_PAL), PLTT_SIZE_4BPP);
     for (i = 0; i < WIN_COUNT; i++)
         FillWindowPixelBuffer(i, PIXEL_FILL(0));
-    for (i = WIN_HEADER; i <= WIN_CARD3; i++)
-        PutWindowTilemap(i);
+    PutCardWindows(CE_PARTICIPANTS);
+    PutWindowTilemap(WIN_MSG);
     CopyBgTilemapBufferToVram(0);
 
-    LoadMonIconPalettes();
-    for (i = 0; i < CE_PARTICIPANTS; i++)
-    {
-        struct CEParticipant *p = &gContestEngine->p[i];
-        sScreen->iconSpriteIds[i] = CreateMonIcon(p->species, SpriteCB_MonIcon, 151, 28 + i * 24, 0, p->personality);
-    }
+    CreateStageSprites();
     sScreen->picSpriteId = SPRITE_NONE;
+    DrawAudience();
 
     gTextFlags.canABSpeedUpPrint = TRUE;
     SetGpuReg(REG_OFFSET_DISPCNT, DISPCNT_MODE_0 | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP);
     ShowBg(0);
+    ShowBg(2);
     ShowBg(3);
     BeginNormalPaletteFade(PALETTES_ALL, 0, 16, 0, RGB_BLACK);
     SetVBlankCallback(VBlankCB_ContestEngine);
