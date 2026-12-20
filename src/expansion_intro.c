@@ -12,7 +12,7 @@
 #include "intro_frlg.h"
 #include "m4a.h"
 #include "expansion_intro.h"
-#include "intro_tv.h"
+#include "title_screen.h"
 #include "constants/rgb.h"
 #include "constants/songs.h"
 
@@ -284,7 +284,7 @@ void Task_HandleExpansionIntro(u8 taskId)
             else
             {
                 gMain.state = 0;
-                SetMainCallback2(CB2_InitIntroTv);
+                SetMainCallback2(CB2_InitTitleScreen);
             }
         }
         break;

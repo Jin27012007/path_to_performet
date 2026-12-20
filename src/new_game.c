@@ -137,11 +137,12 @@ static void ClearFrontierRecord(void)
 // Lilycove contest hack: the game starts with the season opening instead of the truck.
 static void WarpToLilycoveOpening(void)
 {
-    // Registration form already done (main menu). Start with the TV commercial:
-    // contest stage -> decorated Lilycove -> boat cabin -> deck -> port.
-    VarSet(VAR_OPENING_STATE, OPENING_STATE_COMMERCIAL);
+    // Registration form already filled in during the TV intro (src/intro_tv.c).
+    // The broadcast ends on the cabin's monitor: boat cabin -> deck -> port.
+    VarSet(VAR_OPENING_STATE, OPENING_STATE_CABIN);
     FlagSet(FLAG_OPENING_REGISTERED);
-    SetWarpDestination(MAP_GROUP(MAP_LILYCOVE_CITY_CONTEST_HALL), MAP_NUM(MAP_LILYCOVE_CITY_CONTEST_HALL), WARP_ID_NONE, 25, 11);
+    FlagSet(FLAG_OPENING_COMMERCIAL_DONE);
+    SetWarpDestination(MAP_GROUP(MAP_OPENING_BOAT_CABIN), MAP_NUM(MAP_OPENING_BOAT_CABIN), WARP_ID_NONE, 4, 4);
 }
 
 static void WarpToTruck(void)

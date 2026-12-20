@@ -4,9 +4,9 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 
 | Cena do roteiro | Onde está | Observações |
 |---|---|---|
-| 1 · Comercial | `LilycoveCity_ContestHall/scripts.inc`, `LilycoveCity/scripts.inc` | O Novo Jogo abre direto no comercial (sem a tela do Prof. Birch). Tomada 1: palco do Centro de Concursos. Tomada 2: Lilycove decorada, terminando com o emblema da temporada. O jogador fica invisível. |
-| 2 · Registro (gênero/nome) | fim de `LilycoveCity_EventScript_CommercialCity`, specials `Opening_SetPlayerGender` / `Opening_RegisterPlayerName` (`src/main_menu.c`) | "As inscrições estão abertas!": Campo 1 "Apresentação" (Ele/Ela) e Campo 2 "Nome" (tela de nome do jogo), sobre a última tomada do comercial. Da tela de nome o jogo segue direto para a cabine. |
-| 3 · Cabine | `data/maps/OpeningBoat_Cabin` | O comercial "termina" no monitor da cabine; o celular vibra com "Inscrição recebida" e o selo **INSCRIÇÃO CONCLUÍDA**. Mala, foto, papéis, celular, monitor e janela com os monólogos opcionais. Nada altera afinidade. |
+| 1 · Transmissão na TV | `src/intro_tv.c` | O Novo Jogo abre direto na TV (sem a tela do Prof. Birch): uma performer no palco com a Skitty, selo "AO VIVO", letreiro rolando e quatro falas de narração. A / START pula a narração. |
+| 2 · Registro (gênero/nome) | `src/intro_tv.c` | Na mesma tela, a ficha "REGISTRO DE PARTICIPANTE": Campo 1 "Apresentação" (Ele/Ela, escolha com o direcional) e Campo 2 "Nome" (tela de nome do jogo, título "NOME DO PARTICIPANTE:"). Depois o jogo começa (`CB2_NewGame`) na cabine. |
+| 3 · Cabine | `data/maps/OpeningBoat_Cabin` | A transmissão termina no monitor da cabine; o celular vibra com "Inscrição recebida" e o selo **INSCRIÇÃO CONCLUÍDA**. Mala, foto, papéis, celular, monitor e janela com os monólogos opcionais. Nada altera afinidade. |
 | 4 · Convés | `data/maps/OpeningBoat_Deck` | Aviso do tripulante ao entrar; passageiros opcionais; amurada. Falar com o tripulante → desembarque curto. |
 | 5 · Porto | `LilycoveCity/scripts.inc` (`PortArrival`) | Pai no cais; 3 escolhas (viagem, bagagem, inscrição) com os Δ do roteiro. |
 | 6 · Caminhada | idem | "Puxar conversa / Ficar em silêncio" + 3 perguntas. |
@@ -14,8 +14,13 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 8 · Quarto | `data/maps/LilycoveCity_House4_Room` | Quarto simples; uma interação com a mala organiza tudo (fade). O pai sai nesse momento. |
 | 9 · Bilhete | `LilycoveCity_House4/scripts.inc` | Sala vazia, bilhete sobre a mesa, monólogo e **OBJETIVO**. A saída fica bloqueada até guardar as malas e ler o bilhete. Depois o pai fica na praia, perto dos barcos. |
 
-**Ordem adotada:** Comercial → Registro → Cabine, como no roteiro. O protagonista só
-aparece na cabine, depois de ter gênero e nome; durante o comercial ele fica invisível.
+**Ordem adotada:** Título → Transmissão na TV → Registro → Cabine. O protagonista só
+aparece na cabine, depois de ter gênero e nome. O boot vai direto do splash do pret/RHH para
+o título (a intro original do Emerald foi removida).
+
+O comercial em mapa (palco do Centro de Concursos → Lilycove decorada, scripts
+`LilycoveCity_EventScript_CommercialCity` e afins) não é mais usado: o jogo não entra mais no
+estado `OPENING_STATE_COMMERCIAL`. Os scripts continuam no projeto, mas nada os chama.
 
 ## Sistema de afinidade
 * `src/affinity.c`: valor interno −100…+100, salvo em `VAR_AFFINITY_FATHER` como
@@ -60,16 +65,15 @@ Veja `dev_scripts/headless/README.md`.
 ## Ainda não implementado
 * Cenas 10–11 (atendente do Safari e interface de adoção), que dependem do catálogo de
   adoção.
-* Ilustração do "mapa gráfico" de participantes chegando de várias regiões no comercial.
 
-## Intro de boot: a TV
+## A transmissão na TV (Novo Jogo)
 
-Depois do splash do pret/RHH, no lugar da intro original do Emerald (Game Freak, Flygon, Latios), passa uma TV ligada, centralizada num fundo escuro ([src/intro_tv.c](../../src/intro_tv.c)):
+Ao escolher **NEW GAME**, entra uma TV ligada, centralizada num fundo escuro ([src/intro_tv.c](../../src/intro_tv.c)):
 
 - **TV:** mostra uma performer no palco com a Skitty e o selo "AO VIVO".
-- **Ticker:** um letreiro dourado rola na faixa de baixo da tela da TV (BG1, recortado pela WIN0).
-- **Narração:** quatro falas são digitadas na caixa de baixo e avançam sozinhas.
-- **Saída:** ao fim da narração, ou com qualquer botão, a tela escurece e vai para o título.
+- **Letreiro:** um letreiro dourado rola na faixa de baixo da tela da TV (BG1, recortado pela WIN0).
+- **Narração:** quatro falas são digitadas na caixa de baixo e avançam sozinhas. A ou START pula para a ficha.
+- **Ficha de inscrição:** as mensagens avançam com A. No Campo 1 o direcional troca entre Ele e Ela; o Campo 2 abre a tela de nome. Depois a tela escurece e o jogo começa na cabine.
 
 A arte é gerada por [dev_scripts/intro_tv/build_intro.py](../../dev_scripts/intro_tv/build_intro.py), que desenha a TV e monta a transmissão.
 

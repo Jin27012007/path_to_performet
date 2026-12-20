@@ -1,13 +1,19 @@
-// Path to Performer: boot intro.
+// Path to Performer: New Game opening.
 // A TV on a dark background shows a performer on stage while a news ticker
 // scrolls along the bottom of the screen and a narration is typed below.
-// Any key (or the end of the narration) fades to the title screen.
+// Then the season's registration form is filled in on the same screen:
+// field 1 is the gender (Ele / Ela), field 2 the name (naming screen).
+// After that the game starts (CB2_NewGame), in the boat cabin.
 #include "global.h"
 #include "bg.h"
 #include "decompress.h"
 #include "gpu_regs.h"
 #include "intro_tv.h"
 #include "main.h"
+#include "main_menu.h"
+#include "naming_screen.h"
+#include "overworld.h"
+#include "random.h"
 #include "menu.h"
 #include "palette.h"
 #include "scanline_effect.h"
@@ -15,7 +21,6 @@
 #include "sprite.h"
 #include "task.h"
 #include "text.h"
-#include "title_screen.h"
 #include "window.h"
 #include "constants/rgb.h"
 #include "constants/songs.h"
@@ -80,10 +85,23 @@ static const u8 *const sNarration[] = {
     sText_Line4,
 };
 
+static const u8 sText_Form1[] = _("{COLOR 3}{SHADOW 4}REGISTRO DE PARTICIPANTE\nTEMPORADA MUNDIAL DE CONCURSOS");
+static const u8 sText_Form2[] = _("Preencha os campos para concluir\nsua inscrição na temporada.");
+static const u8 sText_Form3[] = _("CAMPO 1 - APRESENTAÇÃO\nComo você se apresenta?");
+static const u8 sText_Form4[] = _("CAMPO 2 - NOME\nDigite o nome do participante.");
+static const u8 sText_Cursor[] = _("▶");
+static const u8 sText_He[] = _("Ele");
+static const u8 sText_She[] = _("Ela");
+
+// the gender choice, on the second line of the form, after the question
+#define CHOICE_Y    20
+static const u8 sChoiceX[] = {150, 188};
+
 #define tState      data[0]
 #define tLine       data[1]
 #define tTimer      data[2]
 #define tScroll     data[3]
+#define tChoice     data[4]
 
 static void Task_IntroTv(u8 taskId);
 
@@ -180,9 +198,47 @@ enum {
     STATE_PRINT,
     STATE_WAIT_PRINT,
     STATE_HOLD,
+    STATE_FORM_1,
+    STATE_FORM_2,
+    STATE_FORM_GENDER,
+    STATE_FORM_CHOOSE,
+    STATE_FORM_NAME,
+    STATE_WAIT_A,
     STATE_FADE_OUT,
     STATE_EXIT,
 };
+
+static void PrintForm(s16 *data, const u8 *str, s16 next)
+{
+    FillWindowPixelBuffer(WIN_NARRATION, PIXEL_FILL(0));
+    CopyWindowToVram(WIN_NARRATION, COPYWIN_GFX);
+    AddTextPrinterParameterized4(WIN_NARRATION, FONT_NORMAL, 0, 3, 0, 1, sColor_Narration, 1, str);
+    tLine = next;            // state to go to once A is pressed
+    tState = STATE_WAIT_A;
+}
+
+static void DrawGenderChoice(s16 *data)
+{
+    u32 i;
+
+    FillWindowPixelRect(WIN_NARRATION, PIXEL_FILL(0), sChoiceX[0] - 2, CHOICE_Y, 224 - sChoiceX[0] + 2, 16);
+    for (i = 0; i < ARRAY_COUNT(sChoiceX); i++)
+    {
+        if (i == tChoice)
+            AddTextPrinterParameterized4(WIN_NARRATION, FONT_NORMAL, sChoiceX[i], CHOICE_Y, 0, 0, sColor_Ticker, TEXT_SKIP_DRAW, sText_Cursor);
+        AddTextPrinterParameterized4(WIN_NARRATION, FONT_NORMAL, sChoiceX[i] + 8, CHOICE_Y, 0, 0,
+                                     i == tChoice ? sColor_Ticker : sColor_Narration, TEXT_SKIP_DRAW, i == 0 ? sText_He : sText_She);
+    }
+    CopyWindowToVram(WIN_NARRATION, COPYWIN_GFX);
+}
+
+static void CB2_IntroTv_AfterNaming(void)
+{
+    if (gSaveBlock2Ptr->playerName[0] == EOS)
+        NewGame_SetRandomDefaultPlayerName();
+    gMain.state = 0;
+    SetMainCallback2(CB2_NewGame);
+}
 
 static void Task_IntroTv(u8 taskId)
 {
@@ -192,10 +248,12 @@ static void Task_IntroTv(u8 taskId)
     if (++tScroll % 2 == 0)
         ChangeBgX(1, 1 << 8, BG_COORD_ADD);
 
-    if (tState < STATE_FADE_OUT && !gPaletteFade.active
-     && JOY_NEW(A_BUTTON | B_BUTTON | START_BUTTON | SELECT_BUTTON))
+    // A / START during the narration skips to the form
+    if (tState >= STATE_PRINT && tState <= STATE_HOLD && JOY_NEW(A_BUTTON | START_BUTTON))
     {
-        tState = STATE_FADE_OUT;
+        DeactivateAllTextPrinters();
+        tState = STATE_FORM_1;
+        return;
     }
 
     switch (tState)
@@ -223,7 +281,57 @@ static void Task_IntroTv(u8 taskId)
             if (++tLine < (s16)ARRAY_COUNT(sNarration))
                 tState = STATE_PRINT;
             else
-                tState = STATE_FADE_OUT;
+                tState = STATE_FORM_1;
+        }
+        break;
+    case STATE_FORM_1:
+        PlaySE(SE_SELECT);
+        PrintForm(data, sText_Form1, STATE_FORM_2);
+        break;
+    case STATE_FORM_2:
+        PrintForm(data, sText_Form2, STATE_FORM_GENDER);
+        break;
+    case STATE_FORM_GENDER:
+        PrintForm(data, sText_Form3, STATE_FORM_CHOOSE);
+        tState = STATE_FORM_CHOOSE;   // no A needed: the choice appears right after the question
+        tChoice = (gSaveBlock2Ptr->playerGender == FEMALE);
+        tTimer = 0;
+        break;
+    case STATE_FORM_CHOOSE:
+        if (IsTextPrinterActiveOnWindow(WIN_NARRATION))
+            break;
+        if (tTimer == 0)
+        {
+            tTimer = 1;
+            DrawGenderChoice(data);
+        }
+        else if (JOY_NEW(DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN))
+        {
+            PlaySE(SE_SELECT);
+            tChoice ^= 1;
+            DrawGenderChoice(data);
+        }
+        else if (JOY_NEW(A_BUTTON))
+        {
+            u8 gender = tChoice ? FEMALE : MALE;
+
+            PlaySE(SE_SELECT);
+            if (gSaveBlock2Ptr->playerGender != gender)
+            {
+                gSaveBlock2Ptr->playerGender = gender;
+                NewGame_SetRandomDefaultPlayerName();
+            }
+            tState = STATE_FORM_NAME;
+        }
+        break;
+    case STATE_FORM_NAME:
+        PrintForm(data, sText_Form4, STATE_FADE_OUT);
+        break;
+    case STATE_WAIT_A:
+        if (!IsTextPrinterActiveOnWindow(WIN_NARRATION) && JOY_NEW(A_BUTTON | B_BUTTON))
+        {
+            PlaySE(SE_SELECT);
+            tState = tLine;
         }
         break;
     case STATE_FADE_OUT:
@@ -243,8 +351,7 @@ static void Task_IntroTv(u8 taskId)
             SetGpuReg(REG_OFFSET_WINOUT, 0);
             SetVBlankCallback(NULL);
             DestroyTask(taskId);
-            gMain.state = 0;
-            SetMainCallback2(CB2_InitTitleScreen);
+            DoNamingScreen(NAMING_SCREEN_PLAYER, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_IntroTv_AfterNaming);
         }
         break;
     }

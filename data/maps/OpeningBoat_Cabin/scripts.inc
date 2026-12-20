@@ -71,9 +71,8 @@ OpeningBoat_Cabin_EventScript_Window::
 	end
 
 OpeningBoat_Cabin_Text_CommercialEnds:
-	.string "O comercial termina com o emblema\n"
-	.string "da temporada, no pequeno monitor\l"
-	.string "da cabine.\p"
+	.string "A transmissão da temporada termina\n"
+	.string "no pequeno monitor da cabine.\p"
 	.string "Seu celular vibra em cima da mesa.$"
 
 OpeningBoat_Cabin_Text_FormReceived:

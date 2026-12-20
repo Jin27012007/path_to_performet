@@ -14,6 +14,7 @@
 #include "link.h"
 #include "main.h"
 #include "main_menu.h"
+#include "intro_tv.h"
 #include "menu.h"
 #include "list_menu.h"
 #include "mystery_event_menu.h"
@@ -1094,16 +1095,17 @@ static void Task_HandleMainMenuAPressed(u8 taskId)
                 return;
             }
 
-            // Lilycove contest hack: no Professor screen. The game opens straight on the
-            // World Contest Season commercial and the registration form (gender and name)
-            // is filled in at its end, on the field (LilycoveCity_EventScript_CommercialCity).
+            // Lilycove contest hack: no Professor screen. New Game opens on the TV broadcast
+            // of the World Contest Season, where the registration form (gender and name) is
+            // filled in (src/intro_tv.c); then the game starts in the boat cabin.
             gPlttBufferUnfaded[0] = RGB_BLACK;
             gPlttBufferFaded[0] = RGB_BLACK;
             gSaveBlock2Ptr->playerGender = MALE;
             NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
             FreeAllWindowBuffers();
             ResetAllPicSprites();
-            SetMainCallback2(CB2_NewGame);
+            gMain.state = 0;
+            SetMainCallback2(CB2_InitIntroTv);
             DestroyTask(taskId);
             break;
         case ACTION_CONTINUE:
@@ -2372,4 +2374,9 @@ static void CB2_Opening_AfterNamingScreen(void)
 void Opening_RegisterPlayerName(void)
 {
     DoNamingScreen(NAMING_SCREEN_PLAYER, gSaveBlock2Ptr->playerName, gSaveBlock2Ptr->playerGender, 0, 0, CB2_Opening_AfterNamingScreen);
+}
+
+void NewGame_SetRandomDefaultPlayerName(void)
+{
+    NewGameBirchSpeech_SetDefaultPlayerName(Random() % NUM_PRESET_NAMES);
 }
