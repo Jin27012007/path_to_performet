@@ -39,7 +39,7 @@ TABLE_X0, TABLE_X1 = 72, 168
 
 PEOPLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'graphics', 'object_events', 'pics', 'people')
 # Emerald's own overworld NPCs, seen from behind (frame 1 of each sheet), grouped by the NPC palette they use:
-# every audience tier takes one group, so the crowd keeps the game's own colours and shading.
+# each seat (one 16x16 cell) takes one group, so the crowd keeps the game's own colours and shading.
 GROUPS = [
     'boy_1 girl_2 man_1 man_2 woman_2 old_woman beauty picnicker camper rich_boy gentleman black_belt',
     'boy_2 woman_1 woman_4 fat_man youngster sailor hiker school_kid_m bug_catcher',
@@ -51,21 +51,24 @@ CROWD_ROWS = (10, 26)      # the part of the back frame a seated person shows (h
 JUDGE_ROWS = (10, 32)
 NPC_COLOURS = 12           # per group, with 3 tier colours: one 15-colour BG palette
 
-def _back(name, rows):
+def _frame(name, frame, rows):
     p = Image.open(os.path.join(PEOPLE, name + '.png'))
-    return p.crop((16, rows[0], 32, rows[1]))
+    return p.crop((frame * 16, rows[0], frame * 16 + 16, rows[1]))
 
 _groups_cache = {}
 def _groups():
-    """Per group: (list of RGBA crowd crops, dict judge name -> RGBA crop), colours reduced to NPC_COLOURS."""
+    """Per NPC palette group: {'back': [...], 'side': [...] (facing left), 'judges': {name: crop}},
+    RGBA crops with the group's colours reduced to NPC_COLOURS."""
     if _groups_cache: return _groups_cache['g']
     out = []
     for g, names in enumerate(GROUPS):
-        crops = [_back(n, CROWD_ROWS) for n in names.split()]
-        jcrops = {n: _back(n, JUDGE_ROWS) for n, jg in JUDGE_NPCS if jg == g}
-        pal = crops[0].getpalette()[:48]; col = [tuple(pal[i * 3:i * 3 + 3]) for i in range(16)]
+        names = names.split()
+        back = [_frame(n, 1, CROWD_ROWS) for n in names]
+        side = [_frame(n, 2, CROWD_ROWS) for n in names]
+        jcrops = {n: _frame(n, 1, JUDGE_ROWS) for n, jg in JUDGE_NPCS if jg == g}
+        pal = back[0].getpalette()[:48]; col = [tuple(pal[i * 3:i * 3 + 3]) for i in range(16)]
         use = [0] * 16
-        for c in crops + list(jcrops.values()):
+        for c in back + side + list(jcrops.values()):
             for v in c.get_flattened_data(): use[v] += 1
         used = [i for i in range(1, 16) if use[i]]
         keep = sorted(used, key=lambda i: -use[i])[:NPC_COLOURS]
@@ -76,36 +79,52 @@ def _groups():
                 for x in range(c.width):
                     if pc[x, y]: po[x, y] = col[remap[pc[x, y]]] + (255,)
             return o
-        out.append(([rgba(c) for c in crops], {n: rgba(c) for n, c in jcrops.items()}))
+        out.append({'back': [rgba(c) for c in back], 'side': [rgba(c) for c in side],
+                    'judges': {n: rgba(c) for n, c in jcrops.items()}})
     _groups_cache['g'] = out
     return out
 
-def crowd_block(w, h, phase):
-    """Tiers of seated Emerald NPCs seen from behind, 16 px each; each tier uses one NPC palette group."""
-    groups = _groups()
-    im = Image.new('RGB', (w + 32, h), BACK[0]); d = ImageDraw.Draw(im)
-    y = 0; t = 0
-    while y < h:
-        g = (t + phase) % len(groups); people = groups[g][0]
-        d.rectangle([0, y, w + 31, y + 15], fill=BACK[1]); d.line([0, y, w + 31, y], fill=BACK[2])
-        d.rectangle([0, y + 13, w + 31, y + 15], fill=BACK[2]); d.line([0, y + 15, w + 31, y + 15], fill=BACK[0])
-        x = ((t + phase) % 2) * 7 - 1; k = t * 5 + phase * 3
-        while x < w + 32:
-            spr = people[(k * 5) % len(people)]
-            im.paste(spr, (x, y), spr)
-            x += 15 if k % 3 else 14; k += 1
-        y += 16; t += 1
-    return im.crop((16, 0, 16 + w, h))
+def _rand(*k):
+    h = 2166136261
+    for v in k:
+        h = ((h ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+    return h
+
+def bench(d, x0, x1, y):
+    """One 16 px row of seats: the seat backs people sit against."""
+    d.rectangle([x0, y, x1 - 1, y + 15], fill=BACK[1])
+    d.line([x0, y, x1 - 1, y], fill=BACK[2])
+    d.rectangle([x0, y + 12, x1 - 1, y + 14], fill=BACK[2])
+    d.line([x0, y + 15, x1 - 1, y + 15], fill=BACK[0])
+
+def seat(im, x, y, view, key, empty=0):
+    """A seated NPC in one 16x16 cell (a single palette group): 'back', 'left' or 'right' facing."""
+    r = _rand(*key)
+    if r % 100 < empty: return
+    grp = _groups()[(r >> 8) % len(GROUPS)]
+    pool = grp['back'] if view == 'back' else grp['side']
+    spr = pool[(r >> 16) % len(pool)]
+    if view == 'right': spr = spr.transpose(Image.FLIP_LEFT_RIGHT)
+    im.paste(spr, (x, y), spr)
 
 def paint(category=0):
     im = Image.new('RGB', (W, H), BACK[0]); d = ImageDraw.Draw(im); px = im.load()
 
     # ---- audience: side stands (columns 0-1, 13-14) and the front stands ----
-    im.paste(crowd_block(32, H - 24, 0), (0, 24))
-    im.paste(crowd_block(32, H - 24, 1), (208, 24))
-    im.paste(crowd_block(24, 32, 0), (48, 104))
-    im.paste(crowd_block(24, 32, 1), (168, 104))
-    im.paste(crowd_block(144, 40, 1), (48, 136))
+    # side stands (columns 0-1 and 13-14): two seats per row, people in profile facing the stage
+    for y in range(32, H, 16):
+        bench(d, 0, 32, y); bench(d, 208, 240, y)
+        for c in range(2):
+            seat(im, c * 16, y, 'right', (1, c, y), 15)
+            seat(im, 208 + c * 16, y, 'left', (2, c, y), 15)
+    # the boxes beside the judges and the front stands: people seen from behind, one per seat
+    for y in (104, 120):
+        bench(d, 48, 72, y); bench(d, 168, 192, y)
+        seat(im, 52, y, 'back', (3, y)); seat(im, 172, y, 'back', (4, y))
+    for y in (136, 152, 168):
+        bench(d, 48, 192, y)
+        for x in range(48, 192, 16):
+            seat(im, x, y, 'back', (5, x, y), 10)
 
     # ---- aisles (columns 2 and 12): stepped carpet with gold borders ----
     for ax in (32, 192):
@@ -191,7 +210,7 @@ def paint(category=0):
     d.rectangle([TABLE_X0, 128, TABLE_X1 - 1, 135], fill=BACK[1]); d.line([TABLE_X0, 128, TABLE_X1 - 1, 128], fill=BACK[2])
     groups = _groups()
     for j, (name, g) in enumerate(JUDGE_NPCS):
-        spr = groups[g][1][name]
+        spr = groups[g]['judges'][name]
         im.paste(spr, (TABLE_X0 + 8 + j * 32, 112), spr)
     return im
 
