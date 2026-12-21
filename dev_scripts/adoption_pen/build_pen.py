@@ -25,9 +25,13 @@ T = lambda i, col=0, el=3: i | (col << 10) | (el << 12)
 GRASS, FLOWER, SIGN = T(0x001), T(0x004), T(0x003, 1, 0)
 
 # open ground: the clearing plus the Safari building, which runs into the east edge (as in Safari South)
-CLEAR = {(x, y) for x in range(2, 22) for y in range(3, 19)}
+# Emerald trees are two metatiles tall: an upper half on even rows (0x1DC/0x1DD, or 0x1CE/0x1CF over
+# grass) and a lower half on odd rows (0x1D4/0x1D5, or the trunk 0x1E4/0x1E5 over grass). So the
+# clearing starts and ends on even rows, and the border repeats the same parity.
+CLEAR = {(x, y) for x in range(2, 22) for y in range(2, 18)}
 BX, BY = 14, 13                                     # building: x BX..W-1, rows BY..BY+4; door (BX+2, BY+4)
 BUILDING = {(x, y) for x in range(BX, W) for y in range(BY, BY + 5)}
+CLEAR |= {(x, BY - 1) for x in range(BX, W)}        # grass strip above the roof: no tree sits on it
 OPEN = CLEAR | BUILDING
 M = [[GRASS] * W for _ in range(H)]
 for y in range(H):
@@ -35,13 +39,16 @@ for y in range(H):
         if (x, y) in OPEN:
             continue
         left = x % 2 == 0
-        if (x, y + 1) in OPEN:                                     # trunks above open ground
-            M[y][x] = T(0x1e4 if left else 0x1e5, 1, 0)
-        elif (x, y - 1) in CLEAR:                                  # canopy tops over the grass
-            M[y][x] = T(0x1ce if left else 0x1cf)
-        else:
-            t = (0x1d4 if left else 0x1d5) if y % 2 else (0x1dc if left else 0x1dd)
-            M[y][x] = T(t, 1, 1)
+        if y % 2 == 0:                                            # upper half
+            assert y + 1 >= H or (x, y + 1) not in OPEN, 'a tree must end on an odd row: %s' % ((x, y),)
+            over_grass = (x, y - 1) in OPEN
+            t = (0x1ce if left else 0x1cf) if over_grass else (0x1dc if left else 0x1dd)
+            M[y][x] = T(t) if over_grass else T(t, 1, 1)
+        else:                                                     # lower half
+            assert (x, y - 1) not in OPEN, 'a tree must start on an even row: %s' % ((x, y),)
+            trunk = (x, y + 1) in OPEN
+            t = (0x1e4 if left else 0x1e5) if trunk else (0x1d4 if left else 0x1d5)
+            M[y][x] = T(t, 1, 0 if trunk else 1)
 
 # the Safari building, back side (SafariZone_South x30.., rows 29-33; its door is at (32, 33))
 for j in range(5):
@@ -72,5 +79,5 @@ with open(os.path.join(OUT, 'map.bin'), 'wb') as f:
     for row in M:
         f.write(struct.pack('<%dH' % W, *row))
 with open(os.path.join(OUT, 'border.bin'), 'wb') as f:
-    f.write(struct.pack('<4H', T(0x1d4, 1, 1), T(0x1d5, 1, 1), T(0x1dc, 1, 1), T(0x1dd, 1, 1)))
+    f.write(struct.pack('<4H', T(0x1dc, 1, 1), T(0x1dd, 1, 1), T(0x1d4, 1, 1), T(0x1d5, 1, 1)))   # even row: upper half
 print('wrote', OUT, '%dx%d' % (W, H), 'door at', (BX + 2, BY + 4))
