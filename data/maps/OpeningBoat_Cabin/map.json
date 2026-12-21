@@ -47,7 +47,15 @@
       "y": 2,
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Phone"
+      "script": "OpeningBoat_Cabin_EventScript_Photo"
+    },
+    {
+      "type": "sign",
+      "x": 2,
+      "y": 2,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "OpeningBoat_Cabin_EventScript_Photo"
     },
     {
       "type": "sign",
@@ -55,15 +63,7 @@
       "y": 3,
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Phone"
-    },
-    {
-      "type": "sign",
-      "x": 2,
-      "y": 2,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Phone"
+      "script": "OpeningBoat_Cabin_EventScript_Photo"
     },
     {
       "type": "sign",
@@ -71,7 +71,7 @@
       "y": 3,
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Phone"
+      "script": "OpeningBoat_Cabin_EventScript_Photo"
     },
     {
       "type": "sign",
@@ -79,15 +79,7 @@
       "y": 2,
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Papers"
-    },
-    {
-      "type": "sign",
-      "x": 6,
-      "y": 3,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Papers"
+      "script": "OpeningBoat_Cabin_EventScript_Monitor"
     },
     {
       "type": "sign",
@@ -95,59 +87,59 @@
       "y": 2,
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Papers"
-    },
-    {
-      "type": "sign",
-      "x": 7,
-      "y": 3,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Papers"
-    },
-    {
-      "type": "sign",
-      "x": 5,
-      "y": 6,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Photo"
-    },
-    {
-      "type": "sign",
-      "x": 5,
-      "y": 7,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Photo"
-    },
-    {
-      "type": "sign",
-      "x": 6,
-      "y": 6,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Photo"
-    },
-    {
-      "type": "sign",
-      "x": 6,
-      "y": 7,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
-      "script": "OpeningBoat_Cabin_EventScript_Photo"
-    },
-    {
-      "type": "sign",
-      "x": 2,
-      "y": 1,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_NORTH",
       "script": "OpeningBoat_Cabin_EventScript_Monitor"
     },
     {
       "type": "sign",
       "x": 6,
+      "y": 3,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "OpeningBoat_Cabin_EventScript_Monitor"
+    },
+    {
+      "type": "sign",
+      "x": 7,
+      "y": 3,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "OpeningBoat_Cabin_EventScript_Monitor"
+    },
+    {
+      "type": "sign",
+      "x": 3,
+      "y": 6,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "OpeningBoat_Cabin_EventScript_Phone"
+    },
+    {
+      "type": "sign",
+      "x": 3,
+      "y": 7,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "OpeningBoat_Cabin_EventScript_Phone"
+    },
+    {
+      "type": "sign",
+      "x": 4,
+      "y": 6,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "OpeningBoat_Cabin_EventScript_Papers"
+    },
+    {
+      "type": "sign",
+      "x": 4,
+      "y": 7,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "OpeningBoat_Cabin_EventScript_Papers"
+    },
+    {
+      "type": "sign",
+      "x": 4,
       "y": 1,
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_NORTH",

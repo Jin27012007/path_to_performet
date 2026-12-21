@@ -4,9 +4,34 @@
 @ =============================================================================
 
 OpeningBoat_Cabin_MapScripts::
+	map_script MAP_SCRIPT_ON_LOAD, OpeningBoat_Cabin_OnLoad
 	map_script MAP_SCRIPT_ON_WARP_INTO_MAP_TABLE, OpeningBoat_Cabin_OnWarp
 	map_script MAP_SCRIPT_ON_FRAME_TABLE, OpeningBoat_Cabin_OnFrame
 	.byte 0
+
+@ No começo do jogo a TV da cabine ainda está passando a transmissão da temporada.
+OpeningBoat_Cabin_OnLoad:
+	call_if_eq VAR_OPENING_STATE, OPENING_STATE_CABIN, OpeningBoat_Cabin_EventScript_TvOn
+	end
+
+OpeningBoat_Cabin_EventScript_TvOn::
+	setmetatile 6, 1, METATILE_InsideShip_CabinTvOn_TopLeft, TRUE
+	setmetatile 7, 1, METATILE_InsideShip_CabinTvOn_TopRight, TRUE
+	setmetatile 6, 2, METATILE_InsideShip_CabinTvOn_MidLeft, TRUE
+	setmetatile 7, 2, METATILE_InsideShip_CabinTvOn_MidRight, TRUE
+	setmetatile 6, 3, METATILE_InsideShip_CabinTvOn_BottomLeft, TRUE
+	setmetatile 7, 3, METATILE_InsideShip_CabinTvOn_BottomRight, TRUE
+	return
+
+OpeningBoat_Cabin_EventScript_TvOff::
+	setmetatile 6, 1, METATILE_InsideShip_CabinTvOff_TopLeft, TRUE
+	setmetatile 7, 1, METATILE_InsideShip_CabinTvOff_TopRight, TRUE
+	setmetatile 6, 2, METATILE_InsideShip_CabinTvOff_MidLeft, TRUE
+	setmetatile 7, 2, METATILE_InsideShip_CabinTvOff_MidRight, TRUE
+	setmetatile 6, 3, METATILE_InsideShip_CabinTvOff_BottomLeft, TRUE
+	setmetatile 7, 3, METATILE_InsideShip_CabinTvOff_BottomRight, TRUE
+	special DrawWholeMapView
+	return
 
 OpeningBoat_Cabin_OnWarp:
 	map_script_2 VAR_OPENING_STATE, OPENING_STATE_CABIN, OpeningBoat_Cabin_EventScript_FaceLuggage
@@ -26,6 +51,11 @@ OpeningBoat_Cabin_EventScript_CommercialEnds::
 	setvar VAR_OPENING_STATE, OPENING_STATE_CABIN_FREE
 	delay 30
 	msgbox OpeningBoat_Cabin_Text_CommercialEnds, MSGBOX_DEFAULT
+	closemessage
+	playse SE_PC_OFF
+	call OpeningBoat_Cabin_EventScript_TvOff
+	delay 30
+	msgbox OpeningBoat_Cabin_Text_PhoneVibrates, MSGBOX_DEFAULT
 	playse SE_EXP_MAX
 	msgbox OpeningBoat_Cabin_Text_FormReceived, MSGBOX_DEFAULT
 	msgbox OpeningBoat_Cabin_Text_CommercialEnds2, MSGBOX_DEFAULT
@@ -72,7 +102,9 @@ OpeningBoat_Cabin_EventScript_Window::
 
 OpeningBoat_Cabin_Text_CommercialEnds:
 	.string "A transmissão da temporada termina\n"
-	.string "no pequeno monitor da cabine.\p"
+	.string "na TV da cabine.$"
+
+OpeningBoat_Cabin_Text_PhoneVibrates:
 	.string "Seu celular vibra em cima da mesa.$"
 
 OpeningBoat_Cabin_Text_FormReceived:
@@ -122,11 +154,13 @@ OpeningBoat_Cabin_Text_PhoneThought:
 	.string "fica no mesmo lugar…$"
 
 OpeningBoat_Cabin_Text_Monitor:
+	.string "A TV da cabine está desligada.\p"
 	.string "A Temporada Mundial de Concursos\n"
 	.string "será realizada em Lilycove…$"
 
 OpeningBoat_Cabin_Text_Window:
-	.string "O mar se estende até o horizonte.\p"
+	.string "Pela janelinha da porta, o mar se\n"
+	.string "estende até o horizonte.\p"
 	.string "Você está deixando Kalos para trás.$"
 
 OpeningBoat_Cabin_Text_WindowThought:
