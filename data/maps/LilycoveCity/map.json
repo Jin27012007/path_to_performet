@@ -311,7 +311,7 @@
     },
     {
       "local_id": "LOCALID_LILYCOVE_FATHER",
-      "graphics_id": "OBJ_EVENT_GFX_FISHERMAN",
+      "graphics_id": "OBJ_EVENT_GFX_LILYCOVE_FATHER",
       "x": 45,
       "y": 55,
       "elevation": 3,
@@ -325,7 +325,7 @@
     },
     {
       "local_id": "LOCALID_LILYCOVE_FATHER_BEACH",
-      "graphics_id": "OBJ_EVENT_GFX_FISHERMAN",
+      "graphics_id": "OBJ_EVENT_GFX_LILYCOVE_FATHER",
       "x": 64,
       "y": 44,
       "elevation": 3,

@@ -142,6 +142,7 @@ extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_CruiseShip0
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_CruiseShip1;
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_CruiseShip2;
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_CruiseShip3;
+extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_LilycoveFather;
 // LILYCOVE_DECOR_EXTERN_BEGIN
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_LcBeachSetBlue;
 extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_LcBeachSetRed;
@@ -580,6 +581,7 @@ const struct ObjectEventGraphicsInfo *const gObjectEventGraphicsInfoPointers[NUM
     [OBJ_EVENT_GFX_CRUISE_SHIP_1] =            &gObjectEventGraphicsInfo_CruiseShip1,
     [OBJ_EVENT_GFX_CRUISE_SHIP_2] =            &gObjectEventGraphicsInfo_CruiseShip2,
     [OBJ_EVENT_GFX_CRUISE_SHIP_3] =            &gObjectEventGraphicsInfo_CruiseShip3,
+    [OBJ_EVENT_GFX_LILYCOVE_FATHER] =          &gObjectEventGraphicsInfo_LilycoveFather,
     // LILYCOVE_DECOR_BEGIN
     [OBJ_EVENT_GFX_LC_BEACH_SET_BLUE] = &gObjectEventGraphicsInfo_LcBeachSetBlue,
     [OBJ_EVENT_GFX_LC_BEACH_SET_RED] = &gObjectEventGraphicsInfo_LcBeachSetRed,

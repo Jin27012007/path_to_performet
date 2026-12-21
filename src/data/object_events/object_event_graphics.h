@@ -240,6 +240,7 @@ const u16 gObjectEventPal_SSTidal[] = INCGFX_U16("graphics/object_events/palette
 const u32 gObjectEventPic_CruiseShip0[] = INCGFX_U32("graphics/object_events/pics/misc/cruise_ship_0.png", ".4bpp", "-mwidth 4 -mheight 2");
 const u32 gObjectEventPic_CruiseShip1[] = INCGFX_U32("graphics/object_events/pics/misc/cruise_ship_1.png", ".4bpp", "-mwidth 4 -mheight 2");
 const u32 gObjectEventPic_CruiseShip2[] = INCGFX_U32("graphics/object_events/pics/misc/cruise_ship_2.png", ".4bpp", "-mwidth 4 -mheight 2");
+const u32 gObjectEventPic_LilycoveFather[] = INCGFX_U32("graphics/object_events/pics/people/lilycove_father.png", ".4bpp", "-mwidth 2 -mheight 4");
 const u32 gObjectEventPic_CruiseShip3[] = INCGFX_U32("graphics/object_events/pics/misc/cruise_ship_3.png", ".4bpp", "-mwidth 4 -mheight 2");
 const u32 gFieldEffectObjectPic_Sparkle[] = INCGFX_U32("graphics/field_effects/pics/sparkle.png", ".4bpp", "-mwidth 2 -mheight 2");
 const u32 gObjectEventPic_BerryTreeDirtPile[] = INCGFX_U32("graphics/object_events/pics/berry_trees/dirt_pile.png", ".4bpp");
