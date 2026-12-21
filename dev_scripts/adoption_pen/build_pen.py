@@ -7,6 +7,12 @@ facade is stamped from Emerald's SafariZone_South, and the map uses its tilesets
 (gTileset_General + gTileset_Lilycove). The stone fence pieces (the Route 117 garden fence), the
 trees and the red flowers are all primary General metatiles, so they keep Emerald's 3/4 look.
 
+The wall base pieces of Safari South carry the leaf tips of the trees under that wall; here there is
+grass below, so ensure_clean_base() appends to the shared gTileset_Lilycove copies of those pieces
+without the tips (same tiles, no new tile). It is idempotent:
+re-run this script after anything that rebuilds that tileset (dev_scripts/lilycove_redesign/
+festival_tiles.py).
+
 Writes data/layouts/SafariZone_AdoptionPen/{map.bin,border.bin}.
 """
 import os, struct
@@ -19,6 +25,26 @@ def loader(name, w):
     return lambda x, y: struct.unpack_from('<H', raw, (y * w + x) * 2)[0]
 r117 = loader('Route117', 60)
 south = loader('SafariZone_South', 40)
+
+LILY = os.path.join(REPO, 'data', 'tilesets', 'secondary', 'lilycove')
+TREE_TIPS = (0xcc, 0xcd)                            # primary tiles: tips of the canopies under the wall
+def ensure_clean_base(ids):
+    """Returns {metatile id: id of a copy without the tree tips on its top layer}, appending the
+    copies that are missing."""
+    mt = open(os.path.join(LILY, 'metatiles.bin'), 'rb').read()
+    at = open(os.path.join(LILY, 'metatile_attributes.bin'), 'rb').read()
+    metas = [list(struct.unpack_from('<8H', mt, i)) for i in range(0, len(mt), 16)]
+    attrs = list(struct.unpack('<%dH' % (len(at) // 2), at))
+    out = {}
+    for mid in ids:
+        m = [0 if q >= 4 and (v & 0x3ff) in TREE_TIPS else v for q, v in enumerate(metas[mid - 0x200])]
+        if m not in metas:
+            metas.append(m); attrs.append(attrs[mid - 0x200])
+        out[mid] = 0x200 + metas.index(m)
+    assert len(metas) <= 512, 'gTileset_Lilycove is out of metatiles'
+    open(os.path.join(LILY, 'metatiles.bin'), 'wb').write(b''.join(struct.pack('<8H', *m) for m in metas))
+    open(os.path.join(LILY, 'metatile_attributes.bin'), 'wb').write(struct.pack('<%dH' % len(attrs), *attrs))
+    return out
 
 W, H = 24, 21
 T = lambda i, col=0, el=3: i | (col << 10) | (el << 12)
@@ -51,12 +77,13 @@ for y in range(H):
             M[y][x] = T(t, 1, 0 if trunk else 1)
 
 # the Safari building, back side (SafariZone_South x30.., rows 29-33; its door is at (32, 33))
+CLEAN = ensure_clean_base((0x31b, 0x31c, 0x32f))
 for j in range(5):
     for i in range(W - BX):
         v = south(30 + i, 29 + j)
         # Safari South has trees right under this wall, so its base pieces carry their leaf tips;
-        # here there is grass below, so use the plain bush base pieces of the same tileset
-        v = (v & ~0x3ff) | {0x31b: 0x343, 0x31c: 0x343, 0x32f: 0x345}.get(v & 0x3ff, v & 0x3ff)
+        # here there is grass below, so use their clean copies
+        v = (v & ~0x3ff) | CLEAN.get(v & 0x3ff, v & 0x3ff)
         M[BY + j][BX + i] = v
 
 # the pen: Route 117 garden fence pieces
