@@ -53,7 +53,11 @@ for y in range(H):
 # the Safari building, back side (SafariZone_South x30.., rows 29-33; its door is at (32, 33))
 for j in range(5):
     for i in range(W - BX):
-        M[BY + j][BX + i] = south(30 + i, 29 + j)
+        v = south(30 + i, 29 + j)
+        # Safari South has trees right under this wall, so its base pieces carry their leaf tips;
+        # here there is grass below, so use the plain bush base pieces of the same tileset
+        v = (v & ~0x3ff) | {0x31b: 0x343, 0x31c: 0x343, 0x32f: 0x345}.get(v & 0x3ff, v & 0x3ff)
+        M[BY + j][BX + i] = v
 
 # the pen: Route 117 garden fence pieces
 TL, TOP, TR = r117(7, 3), r117(8, 3), r117(14, 3)
