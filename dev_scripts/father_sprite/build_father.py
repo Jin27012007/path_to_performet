@@ -3,8 +3,8 @@
 To keep the exact Emerald proportions (big round head, short body, stubby legs) and its 9 walk
 frames, the sprite is painted over the poses of an Emerald adult NPC with no hat (the Devon
 employee, graphics/object_events/pics/people/devon_employee.png), region by region:
-  * hair: from near black to dark brown;
-  * face: eyebrows and stubble along the jaw and chin;
+  * hair: dark brown with a lighter streak and a small cowlick on top;
+  * face: thin eyes, eyebrows and stubble along the jaw and chin;
   * suit: red plaid flannel shirt; the tie becomes the white undershirt;
   * waist: leather belt with a brass buckle (front and back views);
   * legs: brown work trousers and boots.
@@ -54,8 +54,8 @@ def paint(f, px):
                 continue
             if y < top:
                 # hair: near black -> dark brown, keeping the outline
-                if c in (0xd, 0xc) and not edge(x, y):
-                    out[y][x] = {0xd: 0xc, 0xc: 0xb}[c]
+                if c in (0xd, 0xc, 0xb) and not edge(x, y):
+                    out[y][x] = 0xc
             elif y < legs and (belt is None or y < belt):
                 if c in SUIT:                                   # plaid flannel
                     if edge(x, y):
@@ -75,16 +75,43 @@ def paint(f, px):
         out[belt][7], out[belt][8] = 5, 6
     if eye is not None:
         for x in range(16):
-            # eyebrows just above the eyes
+            # thin eyes: a one-pixel line, with the eyebrows a row of skin above it
             if px[eye][x] == 0xf and px[eye - 1][x] in SKIN:
-                out[eye - 1][x] = 0xc
+                if px[eye - 2][x] in SKIN:
+                    out[eye - 2][x] = 0xc
             # stubble: shaded jaw and the chin
             for y in (eye + 1, eye + 2):
                 if px[y][x] == 3:
                     out[y][x] = 0xb
             if px[eye + 2][x] == 2:
                 out[eye + 2][x] = 3
+        # thin eyes: the inner pixel of each 2-pixel eye is softened to the dark outline colour
+        for x in ((6, 9) if front else (5,)):
+            if out[eye][x] == 0xf:
+                out[eye][x] = 0xd
+    style_hair(out, top)
     return out
+
+
+def style_hair(out, top):
+    """Hair: a short tuft on top and a lighter streak swept over the crown."""
+    rows = [y for y in range(top) if any(out[y][x] == 0xd for x in range(16))]
+    y0 = rows[0]
+    xs = [x for x in range(16) if out[y0][x] == 0xd]
+    # streak: the inner hair pixels of the two rows under the top outline, middle part only
+    for dy, (a, b) in ((1, (0.2, 0.55)), (2, (0.3, 0.5))):
+        y = y0 + dy
+        inner = [x for x in range(16) if out[y][x] == 0xc]
+        if not inner:
+            continue
+        lo, hi = inner[0], inner[-1]
+        for x in inner:
+            if lo + (hi - lo) * a <= x <= lo + (hi - lo) * b:
+                out[y][x] = 0xb
+    # tuft: a two-pixel cowlick sticking up from the top outline
+    t = xs[0] + 2
+    out[y0 - 1][t] = out[y0 - 1][t + 1] = 0xd
+    out[y0][t + 1] = 0xc
 
 
 def main():
