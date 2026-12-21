@@ -121,6 +121,8 @@ OpeningBoat_Cabin_Text_CommercialEnds2:
 	.string "O barco balança devagar.$"
 
 OpeningBoat_Cabin_Text_Luggage:
+	.string "Sua mala de couro e uma bolsa de\n"
+	.string "viagem, ainda com a etiqueta de Kalos.\p"
 	.string "Algumas roupas, documentos e seus\n"
 	.string "pertences.\p"
 	.string "O restante da sua vida ficou\n"

@@ -328,6 +328,8 @@
 #define METATILE_InsideShip_CabinTvOn_MidRight 0x305
 #define METATILE_InsideShip_CabinTvOn_BottomLeft 0x306
 #define METATILE_InsideShip_CabinTvOn_BottomRight 0x307
+#define METATILE_InsideShip_CabinLuggage_Suitcase 0x308
+#define METATILE_InsideShip_CabinLuggage_Bag 0x309
 #define METATILE_InsideShip_DoorIndent_Locked           0x234
 #define METATILE_InsideShip_DoorIndent_Unlocked         0x21A
 #define METATILE_InsideShip_IntactDoor_Bottom_Interior  0x297

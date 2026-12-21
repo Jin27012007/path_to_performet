@@ -1,9 +1,11 @@
-"""Builds the opening's boat cabin (OpeningBoat_Cabin): the room layout and its TV.
+"""Builds the opening's boat cabin (OpeningBoat_Cabin): the room layout, its TV and the luggage.
 
 The cabin uses the SS Tidal room metatiles (gTileset_InsideShip). This script:
   * draws a CRT TV on a low wooden cabinet, in the Emerald 3/4 view, against the top wall
     (2 x 3 metatiles at x 6-7, y 1-3). Two variants: TV on (the season broadcast: the stage
     with red curtains and the performer, like the intro) and TV off;
+  * draws the protagonist's luggage (2 x 1 metatiles at x 5-6, y 4): an upright leather
+    suitcase with straps, buckles and a tag, and a travel bag lying beside it;
   * appends their tiles / metatiles / attributes to gTileset_InsideShip, using the tileset's
     free palette 12 (the TV is composited over the wall and carpet, so it needs one palette);
   * writes the cabin layout (data/layouts/OpeningBoat_Cabin/map.bin).
@@ -35,7 +37,7 @@ ROOM = [
     [0x23e, 0x248, 0x273, 0x29d, 0x297, 0x29e, _,     _,     0x201],
     [0x23e, 0x250, 0x251, 0x23a, 0x23b, 0x23b, _,     _,     0x201],
     [0x23e, 0x258, 0x259, 0x23d, 0x238, 0x238, _,     _,     0x201],
-    [0x23e, 0x23a, 0x23b, 0x23c, 0x238, 0x238, 0x238, 0x238, 0x201],
+    [0x23e, 0x23a, 0x23b, 0x23c, 0x238, 'L0',  'L1',  0x238, 0x201],
     [0x23e, 0x23d, 0x238, 0x238, 0x238, 0x238, 0x238, 0x238, 0x201],
     # table with a chair on each side, bin in the corner
     [0x23e, 0x23d, 0x238, 0x256, 0x257, 0x238, 0x238, 0x238, 0x201],
@@ -94,6 +96,41 @@ def draw_tv(on):
     return im
 
 
+def draw_luggage():
+    im = Image.new('RGBA', (32, 16), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    o = OUTLINE + (255,)
+    # shadows on the carpet
+    d.rectangle([2, 14, 14, 15], fill=(189, 90, 65, 255))
+    d.rectangle([17, 14, 30, 15], fill=(189, 90, 65, 255))
+    # upright suitcase: handle, 3/4 top face, front with two straps and buckles, metal corners
+    d.rectangle([5, 1, 10, 4], outline=o)
+    d.line([6, 2, 9, 2], fill=WOOD[0] + (255,))
+    d.rectangle([1, 4, 14, 14], fill=o)
+    d.rectangle([2, 5, 13, 6], fill=WOOD[3] + (255,))                     # top face
+    d.rectangle([2, 7, 13, 13], fill=WOOD[1] + (255,))                    # front
+    d.line([2, 7, 2, 13], fill=WOOD[2] + (255,))                          # lit side
+    d.line([13, 7, 13, 13], fill=WOOD[0] + (255,))                        # shaded side
+    for x in (5, 10):                                                     # straps
+        d.line([x, 5, x, 13], fill=WOOD[0] + (255,))
+        d.point((x, 10), fill=(255, 180, 65, 255))                        # buckle
+    for x, y in ((2, 7), (13, 7), (2, 13), (13, 13)):
+        d.point((x, y), fill=(222, 164, 98, 255))                         # corners
+    d.line([11, 3, 12, 4], fill=o)                                        # tag string
+    d.rectangle([11, 5, 13, 8], fill=(255, 255, 255, 255), outline=o)     # tag
+    # travel bag lying down: cream body, brown bands and a handle
+    d.rounded_rectangle([16, 7, 31, 14], radius=3, fill=o)
+    d.rounded_rectangle([17, 8, 30, 13], radius=2, fill=(205, 205, 197, 255))
+    d.line([19, 8, 28, 8], fill=(255, 255, 255, 255))
+    d.line([18, 13, 29, 13], fill=(139, 139, 164, 255))
+    for x in (21, 26):
+        d.rectangle([x, 8, x + 1, 13], fill=WOOD[1] + (255,))
+    d.arc([21, 3, 27, 11], 180, 360, fill=WOOD[0] + (255,))               # handle
+    d.point((29, 10), fill=(189, 90, 65, 255))                            # sticker
+    d.point((28, 10), fill=(189, 90, 65, 255))
+    return im
+
+
 def background(mimg):
     bg = Image.new('RGB', (32, 48))
     for y, row in enumerate(BEHIND):
@@ -105,18 +142,24 @@ def background(mimg):
 def main():
     mimg, _mts = r.build('primary/general', 'secondary/inside_ship')
     bg = background(mimg)
-    variants, masks = [], []
+    variants, masks, behinds = [], [], []
+    def piece(behind, img):
+        b = Image.new('RGB', img.size)
+        for y, row in enumerate(behind):
+            for x, m in enumerate(row):
+                b.paste(mimg(m), (x * 16, y * 16))
+        im = b.convert('RGBA'); im.alpha_composite(img)
+        variants.append(im.convert('RGB')); masks.append(np.asarray(img)[:, :, 3] > 0); behinds.append(behind)
     for on in (False, True):
-        tv = draw_tv(on)
-        im = bg.convert('RGBA'); im.alpha_composite(tv); variants.append(im.convert('RGB'))
-        masks.append(np.asarray(tv)[:, :, 3] > 0)
+        piece(BEHIND, draw_tv(on))
+    piece([[0x238, 0x238]], draw_luggage())
     def mixed(k, ox, oy):
         return masks[k][oy:oy + 8, ox:ox + 8].any()
     cols = set()
     for k, v in enumerate(variants):
         a = v.load()
-        for ty in range(6):
-            for tx in range(4):
+        for ty in range(v.height // 8):
+            for tx in range(v.width // 8):
                 if mixed(k, tx * 8, ty * 8):
                     cols |= {a[tx * 8 + x, ty * 8 + y] for y in range(8) for x in range(8)}
     cols = sorted(cols)
@@ -143,9 +186,9 @@ def main():
     ids = []
     for k, v in enumerate(variants):
         a = v.load(); vid = []
-        for my in range(3):
-            for mx in range(2):
-                orig = _mts[BEHIND[my][mx]]
+        for my in range(v.height // 16):
+            for mx in range(v.width // 16):
+                orig = _mts[behinds[k][my][mx]]
                 bot, top = [], []
                 for q in range(4):
                     ox, oy = mx * 16 + (q % 2) * 8, my * 16 + (q // 2) * 8
@@ -156,7 +199,7 @@ def main():
                 ent = bot + top
                 mt += struct.pack('<8H', *ent)
                 at += struct.pack('<H', 0x1000)                           # covered, normal behaviour
-                vid.append(0x200 + BASE_METATILES + len(ids) * 6 + len(vid))
+                vid.append(0x200 + len(mt) // 16 - 1)
         ids.append(vid)
     # write tileset
     n = len(tiles)
@@ -172,26 +215,30 @@ def main():
     with open(os.path.join(TS, 'palettes', '%02d.pal' % PAL), 'w', newline='\r\n') as f:
         f.write('JASC-PAL\n0100\n16\n' + ''.join('%d %d %d\n' % c for c in pal))
     # layout: the TV starts off (the cabin script turns it on during the opening)
-    off = ids[0]
+    def cell(y, x, tv):
+        m = ROOM[y][x]
+        if m is None:
+            return tv[(y - TV_Y) * 2 + (x - TV_X)]
+        if isinstance(m, str):
+            return ids[2][int(m[1])]
+        return m
     data = bytearray()
     for y in range(H):
         for x in range(W):
-            m = ROOM[y][x]
-            if m is None:
-                m = off[(y - TV_Y) * 2 + (x - TV_X)]
+            m = cell(y, x, ids[0])
             data += struct.pack('<H', m | (FLOOR if m in PASSABLE else WALL))
     open(LAYOUT, 'wb').write(data)
     print('colours', len(cols), 'tiles', n, 'metatiles', len(mt) // 16)
     print('TV off', [hex(i) for i in ids[0]])
     print('TV on ', [hex(i) for i in ids[1]])
+    print('luggage', [hex(i) for i in ids[2]])
     # preview
     mimg2, _ = r.build('primary/general', 'secondary/inside_ship')
     pv = Image.new('RGB', (W * 16 * 2, H * 16))
-    for k, vid in enumerate(ids):
+    for k, vid in enumerate(ids[:2]):
         for y in range(H):
             for x in range(W):
-                m = ROOM[y][x]
-                if m is None: m = vid[(y - TV_Y) * 2 + (x - TV_X)]
+                m = cell(y, x, vid)
                 pv.paste(mimg2(m), (k * W * 16 + x * 16, y * 16))
     pv.save(os.path.join(HERE, 'cabin_preview.png'))
 
