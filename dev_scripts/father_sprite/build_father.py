@@ -1,166 +1,115 @@
-"""Draws the protagonist's father: an original overworld sprite in the Emerald NPC format.
+"""Builds the protagonist's father overworld sprite in the Emerald NPC (chibi) style.
 
-16x32 frames, 9 per sheet (sAnimTable_Standard order): down, up, left standing; down walk x2,
-up walk x2, left walk x2 (right is the left frames mirrored by the game).
+To keep the exact Emerald proportions (big round head, short body, stubby legs) and its 9 walk
+frames, the sprite is painted over the poses of an Emerald adult NPC with no hat (the Devon
+employee, graphics/object_events/pics/people/devon_employee.png), region by region:
+  * hair: from near black to dark brown;
+  * face: eyebrows and stubble along the jaw and chin;
+  * suit: red plaid flannel shirt; the tie becomes the white undershirt;
+  * waist: leather belt with a brass buckle (front and back views);
+  * legs: brown work trousers and boots.
+Palette: NPC_2 (graphics/object_events/palettes/npc_2.pal), the same as the base, so it costs no
+extra sprite palette in Lilycove.
 
-Design: a harbour worker in his forties: short dark hair, stubble, red plaid flannel shirt with
-rolled sleeves over a white undershirt, leather belt with a brass buckle, brown work trousers and
-boots. Uses the NPC_2 palette (graphics/object_events/palettes/npc_2.pal), the same as the
-fisherman it replaces, so it costs no extra sprite palette in Lilycove.
-
-Output: graphics/object_events/pics/people/lilycove_father.png (+ a 4x preview next to this script).
+Output: graphics/object_events/pics/people/lilycove_father.png (+ preview.png next to this script).
 """
 import os
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
-OUT = os.path.join(REPO, 'graphics', 'object_events', 'pics', 'people', 'lilycove_father.png')
-PAL = os.path.join(REPO, 'graphics', 'object_events', 'palettes', 'npc_2.pal')
+PEOPLE = os.path.join(REPO, 'graphics', 'object_events', 'pics', 'people')
+BASE = os.path.join(PEOPLE, 'devon_employee.png')
+OUT = os.path.join(PEOPLE, 'lilycove_father.png')
+COMPARE = ['fisherman.png', 'devon_employee.png', 'man_1.png', 'hiker.png']
 
-# palette indices (npc_2):  1 2 3 skin light/mid/shade, 4 skin outline, 5 6 brass, 7 boots,
-# 8 9 a plaid light/red/dark, b c trousers / hair, d outline, e white, f black
-TOP = 7
+# npc_2 indices: 1 2 3 skin, 4 skin outline, 5 6 brass, 7 boots, 8 9 a reds, b c browns,
+# d dark outline, e white, f black
+SKIN = {1, 2, 3}
+SUIT = {8, 9, 0xa}
 
-FRONT = [
-    "....dddddddd....",
-    "...dcbbbbcccd...",
-    "..dcbbcccccccd..",
-    "..dccc1111cccd..",
-    "..dc211111112d..",
-    "..d2cc1111cc2d..",
-    ".d321f1111f123d.",
-    ".d421113311124d.",
-    "..db21111112bd..",
-    "...db214412bd...",
-    "....dbbbbbbd....",
-    "....dde33edd....",
-    "..dd9ae22ea9dd..",
-    ".d989a9ee9a989d.",
-    ".d9a989aa989a9d.",
-    ".d898a9889a898d.",
-    ".43d9a8998a9d34.",
-    ".42dccc56cccd24.",
-    ".44dbbbbbbbbd44.",
-]
-FRONT_LEGS = [
-    "...dbbbccbbbd...",
-    "...dbbcddcbbd...",
-    "...d777dd777d...",
-    "....ddd..ddd....",
-]
-FRONT_STEP = [
-    "...dbbbccbbbd...",
-    "...dbbbddcbbd...",
-    "...dbbbd.d77d...",
-    "...d777d..dd....",
-    "....ddd.........",
-]
-
-BACK = [
-    "....dddddddd....",
-    "...dcbbbbcccd...",
-    "..dcbbcccccccd..",
-    "..dccccbcccccd..",
-    "..dccccccccccd..",
-    "..dcccbcccbccd..",
-    ".d3cccccccccc3d.",
-    ".d4cccccccccc4d.",
-    "..dccccccccccd..",
-    "...dccccccccd...",
-    "....d322223d....",
-    "....dda99add....",
-    "..dd9a9889a9dd..",
-    ".d989a9889a989d.",
-    ".d9a989aa989a9d.",
-    ".d898a9889a898d.",
-    ".43d9a8998a9d34.",
-    ".42dccccccccd24.",
-    ".44dbbbbbbbbd44.",
-]
-BACK_LEGS = FRONT_LEGS
-BACK_STEP = FRONT_STEP
-
-SIDE = [
-    ".....ddddddd....",
-    "....dcbbbbccd...",
-    "...dcbbccccccd..",
-    "..dccccccccccd..",
-    "..dc11cccccccd..",
-    ".d11cc1cccccd...",
-    ".d1f1113ccccd...",
-    "d21111133cccd...",
-    ".d1111b3cccd....",
-    ".d4bb1bbccd.....",
-    "..dbbbbbcd......",
-    "...dd3333dd.....",
-    "...de9a999dd....",
-    "..d9898a989d....",
-    "..d9a3399a9d....",
-    "..d89422898d....",
-    "..d9a4429a9d....",
-    "..dcc5ccccd.....",
-    "..dbbbbbbbd.....",
-]
-SIDE_LEGS = [
-    "...dbbbbbd......",
-    "...dbbcbbd......",
-    "..d7777777d.....",
-    "...ddddddd......",
-]
-SIDE_STEP_A = [
-    "..dbbbdbbbd.....",
-    ".dbbd..dccd.....",
-    "d777d..d777d....",
-    ".ddd....ddd.....",
-]
-SIDE_STEP_B = [
-    "..dcccdbbbd.....",
-    ".dccd..dbbd.....",
-    "d777d..d777d....",
-    ".ddd....ddd.....",
-]
+# frame: (eye row or None for back views, torso top, belt row or None, first leg row, front view)
+FRAMES = {
+    0: (18, 21, 27, 28, True),
+    1: (None, 20, 27, 28, False),
+    2: (18, 22, None, 28, False),
+    3: (19, 22, 28, 29, True),
+    4: (19, 22, 28, 29, True),
+    5: (None, 21, 28, 29, False),
+    6: (None, 21, 28, 29, False),
+    7: (19, 23, None, 27, False),
+    8: (19, 23, None, 27, False),
+}
 
 
-def frame(body, legs, bob=0, flip_legs=False):
-    rows = body + [r[::-1] if flip_legs else r for r in legs]
-    px = [[0] * 16 for _ in range(32)]
-    for i, r in enumerate(rows):
-        y = TOP + bob + i
-        if y >= 32:
-            break
-        assert len(r) == 16, (i, r)
-        for x, ch in enumerate(r):
-            if ch != '.':
-                px[y][x] = int(ch, 16)
-    return px
+def paint(f, px):
+    eye, top, belt, legs, front = FRAMES[f]
+    get = lambda x, y: px[y][x] if 0 <= x < 16 and 0 <= y < 32 else 0
+    edge = lambda x, y: any(get(x + dx, y + dy) == 0 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+    out = [row[:] for row in px]
+    for y in range(32):
+        for x in range(16):
+            c = px[y][x]
+            if not c:
+                continue
+            if y < top:
+                # hair: near black -> dark brown, keeping the outline
+                if c in (0xd, 0xc) and not edge(x, y):
+                    out[y][x] = {0xd: 0xc, 0xc: 0xb}[c]
+            elif y < legs and (belt is None or y < belt):
+                if c in SUIT:                                   # plaid flannel
+                    if edge(x, y):
+                        out[y][x] = 0xa
+                    else:
+                        v, h = (x % 4 == 1), (y % 3 == 0)
+                        out[y][x] = 0xa if (v and h) else (0x8 if (v or h) else 0x9)
+                elif c in (6, 7):                               # tie -> white undershirt
+                    out[y][x] = 0xe
+            elif y == belt:
+                if c in SUIT:
+                    out[y][x] = 0xd if edge(x, y) else 0xc
+            else:                                               # trousers and boots
+                if c in (8, 9, 0xa, 0xc, 0xd, 0xf):
+                    out[y][x] = {8: 0xb, 9: 0xb, 0xa: 0xc, 0xc: 7, 0xd: 7, 0xf: 0xd}[c]
+    if front and belt is not None:                              # brass buckle
+        out[belt][7], out[belt][8] = 5, 6
+    if eye is not None:
+        for x in range(16):
+            # eyebrows just above the eyes
+            if px[eye][x] == 0xf and px[eye - 1][x] in SKIN:
+                out[eye - 1][x] = 0xc
+            # stubble: shaded jaw and the chin
+            for y in (eye + 1, eye + 2):
+                if px[y][x] == 3:
+                    out[y][x] = 0xb
+            if px[eye + 2][x] == 2:
+                out[eye + 2][x] = 3
+    return out
 
 
 def main():
-    frames = [
-        frame(FRONT, FRONT_LEGS),                       # 0 down
-        frame(BACK, BACK_LEGS),                         # 1 up
-        frame(SIDE, SIDE_LEGS),                         # 2 left
-        frame(FRONT, FRONT_STEP, 1),                    # 3 down walk
-        frame(FRONT, FRONT_STEP, 1, True),              # 4 down walk (other leg)
-        frame(BACK, BACK_STEP, 1),                      # 5 up walk
-        frame(BACK, BACK_STEP, 1, True),                # 6 up walk
-        frame(SIDE, SIDE_STEP_A, 1),                    # 7 left walk
-        frame(SIDE, SIDE_STEP_B, 1),                    # 8 left walk
-    ]
-    L = open(PAL).read().split()[3:]
-    pal = [int(v) for v in L[:48]]
-    im = Image.new('P', (16 * len(frames), 32))
-    im.putpalette(pal + [0] * (768 - 48))
+    base = Image.open(BASE)
+    bp = base.load()
+    im = Image.new('P', base.size)
+    im.putpalette(base.getpalette())
     p = im.load()
-    for k, f in enumerate(frames):
+    for f in range(9):
+        px = [[bp[f * 16 + x, y] for x in range(16)] for y in range(32)]
+        px = paint(f, px)
         for y in range(32):
             for x in range(16):
-                p[k * 16 + x, y] = f[y][x]
+                p[f * 16 + x, y] = px[y][x]
     im.save(OUT, transparency=0)
-    pv = im.convert('RGBA')
-    bg = Image.new('RGBA', pv.size, (115, 197, 164, 255)); bg.alpha_composite(pv)
-    bg.resize((pv.width * 4, pv.height * 4), Image.NEAREST).save(os.path.join(HERE, 'preview.png'))
+
+    # preview: the father's 9 frames, then the front frame of some Emerald NPCs for comparison
+    others = [Image.open(os.path.join(PEOPLE, n)).convert('RGBA').crop((0, 0, 16, 32)) for n in COMPARE
+              if os.path.exists(os.path.join(PEOPLE, n))]
+    w = im.width + 8 + 18 * len(others)
+    pv = Image.new('RGBA', (w, 32), (115, 197, 164, 255))
+    pv.alpha_composite(im.convert('RGBA'))
+    for i, o in enumerate(others):
+        pv.alpha_composite(o, (im.width + 8 + 18 * i, 0))
+    pv.resize((w * 5, 32 * 5), Image.NEAREST).save(os.path.join(HERE, 'preview.png'))
     print('wrote', OUT)
 
 
