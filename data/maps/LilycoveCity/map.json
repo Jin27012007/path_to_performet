@@ -998,6 +998,13 @@
       "elevation": 0,
       "dest_map": "MAP_LILYCOVE_CITY_CONTEST_LOBBY",
       "dest_warp_id": "0"
+    },
+    {
+      "x": 41,
+      "y": 70,
+      "elevation": 3,
+      "dest_map": "MAP_OPENING_BOAT_CABIN",
+      "dest_warp_id": "0"
     }
   ],
   "coord_events": [],

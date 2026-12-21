@@ -20,8 +20,8 @@
       "x": 4,
       "y": 1,
       "elevation": 0,
-      "dest_map": "MAP_OPENING_BOAT_DECK",
-      "dest_warp_id": "0"
+      "dest_map": "MAP_LILYCOVE_CITY",
+      "dest_warp_id": "20"
     }
   ],
   "coord_events": [],

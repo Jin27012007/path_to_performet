@@ -6,9 +6,9 @@
 #define OPENING_STATE_UNUSED_1    1  // was the map commercial (now the TV intro, src/intro_tv.c)
 #define OPENING_STATE_CABIN       2  // cabin: the TV broadcast ends on the monitor
 #define OPENING_STATE_CABIN_FREE  3  // exploring the cabin
-#define OPENING_STATE_DECK        4  // stepped on deck: crew announcement pending
-#define OPENING_STATE_DECK_FREE   5  // on deck, can talk to the crew to disembark
-#define OPENING_STATE_ARRIVING    6  // disembarked: port reunion pending
+#define OPENING_STATE_UNUSED_4    4  // was the ship deck (removed: the cabin door leads to the port)
+#define OPENING_STATE_UNUSED_5    5  // was the ship deck
+#define OPENING_STATE_ARRIVING    6  // left the cabin: disembarking at the port, reunion with the father
 #define OPENING_STATE_HOUSE       7  // entering House 4 with the father (gifts scene)
 #define OPENING_STATE_UNPACK      8  // gifts received, go to the spare room
 #define OPENING_STATE_ROOM        9  // in the room, bags not stored yet

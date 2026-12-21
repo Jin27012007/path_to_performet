@@ -4,7 +4,7 @@ LilycoveCity_MapScripts::
 	.byte 0
 
 LilycoveCity_OnFrame:
-	map_script_2 VAR_OPENING_STATE, OPENING_STATE_ARRIVING, LilycoveCity_EventScript_PortArrival
+	map_script_2 VAR_OPENING_STATE, OPENING_STATE_CABIN_FREE, LilycoveCity_EventScript_PortArrival
 	.2byte 0
 
 LilycoveCity_OnTransition:
@@ -759,9 +759,27 @@ LilycoveCity_Text_HoneymoonVowToSeeRarePokemon:
 @ Lilycove contest hack — Cena 5 (porto) e Cena 6 (caminhada até a Casa 4)
 @ =============================================================================
 
+@ Saindo da cabine: o navio já está atracado no píer. A protagonista aparece no convés,
+@ desce pela prancha até o píer e segue até o pai.
 LilycoveCity_EventScript_PortArrival::
 	lockall
+	setvar VAR_OPENING_STATE, OPENING_STATE_ARRIVING
 	setflag FLAG_OPENING_ARRIVED
+	setobjectsubpriority LOCALID_PLAYER, MAP_LILYCOVE_CITY, 0
+	applymovement LOCALID_PLAYER, Common_Movement_FaceUp
+	waitmovement 0
+	delay 30
+	playse SE_SHIP
+	msgbox LilycoveCity_Text_ShipDocked, MSGBOX_DEFAULT
+	closemessage
+	waitse
+	playse SE_DING_DONG
+	waitse
+	msgbox LilycoveCity_Text_ShipAnnouncement, MSGBOX_DEFAULT
+	closemessage
+	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerDisembark
+	waitmovement 0
+	resetobjectsubpriority LOCALID_PLAYER, MAP_LILYCOVE_CITY
 	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerWalkUpPier
 	waitmovement 0
 	delay 20
@@ -907,6 +925,21 @@ LilycoveCity_EventScript_FatherBeachEnd:
 	waitmovement 0
 	release
 	end
+
+LilycoveCity_Text_ShipDocked:
+	.string "O navio atraca no porto de Lilycove.$"
+
+LilycoveCity_Text_ShipAnnouncement:
+	.string "ALTO-FALANTE: Chegamos ao porto de\n"
+	.string "Lilycove. Boas-vindas à cidade!\p"
+	.string "Desembarquem com cuidado.\n"
+	.string "Obrigado por viajar conosco!$"
+
+@ do convés do navio (y 70) até o píer (y 68)
+LilycoveCity_Movement_PlayerDisembark:
+	walk_up
+	walk_up
+	step_end
 
 LilycoveCity_Movement_PlayerWalkUpPier:
 	walk_up

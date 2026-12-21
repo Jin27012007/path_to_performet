@@ -7,14 +7,13 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 1 · Transmissão na TV | `src/intro_tv.c` | O Novo Jogo abre direto na TV (sem a tela do Prof. Birch): uma performer no palco com a Skitty, selo "AO VIVO", letreiro rolando e quatro falas de narração. A / START pula a narração. |
 | 2 · Registro (gênero/nome) | `src/intro_tv.c` | Na mesma tela, a ficha "REGISTRO DE PARTICIPANTE": Campo 1 "Apresentação" (Ele/Ela, escolha com o direcional) e Campo 2 "Nome" (tela de nome do jogo, título "NOME DO PARTICIPANTE:"). Depois o jogo começa (`CB2_NewGame`) na cabine. |
 | 3 · Cabine | `data/maps/OpeningBoat_Cabin`, arte em `dev_scripts/boat_cabin/build_cabin.py` | Cabine de uma pessoa: cama à esquerda, TV de tubo sobre uma estante à direita, bagagem (mala de couro em pé e bolsa de viagem) ao lado da protagonista, mesa com duas cadeiras e lixeira. A TV começa ligada com a transmissão da temporada e desliga quando ela termina; depois o celular vibra com "Inscrição recebida" e o selo **INSCRIÇÃO CONCLUÍDA**. Interações: foto (cama), TV, celular e papéis (mesa), mala e a janelinha da porta. Nada altera afinidade. |
-| 4 · Convés | `data/maps/OpeningBoat_Deck` | Aviso do tripulante ao entrar; passageiros opcionais; amurada. Falar com o tripulante → desembarque curto. |
-| 5 · Porto | `LilycoveCity/scripts.inc` (`PortArrival`) | Pai no cais; 3 escolhas (viagem, bagagem, inscrição) com os Δ do roteiro. |
-| 6 · Caminhada | idem | "Puxar conversa / Ficar em silêncio" + 3 perguntas. |
-| 7 · Casa 4 | `data/maps/LilycoveCity_House4` | Ticket de Adoção e Vara de Pesca (uma única vez, por flag), escolhas com Δ, posição do pai, "Não vamos começar com isso agora…". |
-| 8 · Quarto | `data/maps/LilycoveCity_House4_Room` | Quarto simples; uma interação com a mala organiza tudo (fade). O pai sai nesse momento. |
-| 9 · Bilhete | `LilycoveCity_House4/scripts.inc` | Sala vazia, bilhete sobre a mesa, monólogo e **OBJETIVO**. A saída fica bloqueada até guardar as malas e ler o bilhete. Depois o pai fica na praia, perto dos barcos. |
+| 4 · Desembarque e porto | `LilycoveCity/scripts.inc` (`PortArrival`) | A porta da cabine leva direto ao porto: o navio já está atracado no píer e a protagonista aparece no convés (warp sobre o navio, num tile bloqueado que não é água para ela não entrar surfando). Buzina do navio, aviso do alto-falante, ela desce para o píer e caminha até o pai. Pai no cais; 3 escolhas (viagem, bagagem, inscrição) com os Δ do roteiro. |
+| 5 · Caminhada | idem | "Puxar conversa / Ficar em silêncio" + 3 perguntas. |
+| 6 · Casa 4 | `data/maps/LilycoveCity_House4` | Ticket de Adoção e Vara de Pesca (uma única vez, por flag), escolhas com Δ, posição do pai, "Não vamos começar com isso agora…". |
+| 7 · Quarto | `data/maps/LilycoveCity_House4_Room` | Quarto simples; uma interação com a mala organiza tudo (fade). O pai sai nesse momento. |
+| 8 · Bilhete | `LilycoveCity_House4/scripts.inc` | Sala vazia, bilhete sobre a mesa, monólogo e **OBJETIVO**. A saída fica bloqueada até guardar as malas e ler o bilhete. Depois o pai fica na praia, perto dos barcos. |
 
-**Ordem adotada:** Título → Transmissão na TV → Registro → Cabine. O protagonista só
+**Ordem adotada:** Título → Transmissão na TV → Registro → Cabine → Desembarque no porto. O protagonista só
 aparece na cabine, depois de ter gênero e nome. O boot vai direto do splash do pret/RHH para
 o título (a intro original do Emerald foi removida).
 
