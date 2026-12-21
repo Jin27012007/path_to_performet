@@ -1,0 +1,147 @@
+{
+  "id": "MAP_SAFARI_ZONE_ADOPTION_PEN",
+  "name": "SafariZone_AdoptionPen",
+  "layout": "LAYOUT_SAFARI_ZONE_ADOPTION_PEN",
+  "music": "MUS_SAFARI_ZONE",
+  "region": "REGION_HOENN",
+  "region_map_section": "MAPSEC_SAFARI_ZONE",
+  "requires_flash": false,
+  "weather": "WEATHER_SUNNY",
+  "map_type": "MAP_TYPE_ROUTE",
+  "allow_cycling": false,
+  "allow_escaping": false,
+  "allow_running": true,
+  "show_map_name": true,
+  "battle_scene": "MAP_BATTLE_SCENE_NORMAL",
+  "connections": null,
+  "object_events": [
+    {
+      "local_id": "LOCALID_PEN_CARETAKER",
+      "graphics_id": "OBJ_EVENT_GFX_PICNICKER",
+      "x": 12,
+      "y": 16,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_LEFT",
+      "movement_range_x": 0,
+      "movement_range_y": 0,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "SafariZone_AdoptionPen_EventScript_Caretaker",
+      "flag": "0"
+    },
+    {
+      "local_id": "LOCALID_ADOPT_SKITTY",
+      "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_SKITTY)",
+      "x": 6,
+      "y": 6,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
+      "movement_range_x": 2,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "SafariZone_AdoptionPen_EventScript_Skitty",
+      "flag": "FLAG_HIDE_ADOPT_SKITTY"
+    },
+    {
+      "local_id": "LOCALID_ADOPT_RALTS",
+      "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_RALTS)",
+      "x": 10,
+      "y": 6,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
+      "movement_range_x": 2,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "SafariZone_AdoptionPen_EventScript_Ralts",
+      "flag": "FLAG_HIDE_ADOPT_RALTS"
+    },
+    {
+      "local_id": "LOCALID_ADOPT_AZURILL",
+      "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_AZURILL)",
+      "x": 14,
+      "y": 6,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
+      "movement_range_x": 2,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "SafariZone_AdoptionPen_EventScript_Azurill",
+      "flag": "FLAG_HIDE_ADOPT_AZURILL"
+    },
+    {
+      "local_id": "LOCALID_ADOPT_ZIGZAGOON",
+      "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_ZIGZAGOON)",
+      "x": 7,
+      "y": 8,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
+      "movement_range_x": 2,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "SafariZone_AdoptionPen_EventScript_Zigzagoon",
+      "flag": "FLAG_HIDE_ADOPT_ZIGZAGOON"
+    },
+    {
+      "local_id": "LOCALID_ADOPT_SPINDA",
+      "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_SPINDA)",
+      "x": 11,
+      "y": 8,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
+      "movement_range_x": 1,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "SafariZone_AdoptionPen_EventScript_Spinda",
+      "flag": "FLAG_HIDE_ADOPT_SPINDA"
+    },
+    {
+      "local_id": "LOCALID_ADOPT_SHROOMISH",
+      "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_SHROOMISH)",
+      "x": 14,
+      "y": 8,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
+      "movement_range_x": 2,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "SafariZone_AdoptionPen_EventScript_Shroomish",
+      "flag": "FLAG_HIDE_ADOPT_SHROOMISH"
+    }
+  ],
+  "warp_events": [
+    {
+      "x": 10,
+      "y": 15,
+      "elevation": 0,
+      "dest_map": "MAP_ROUTE121_SAFARI_ZONE_ENTRANCE",
+      "dest_warp_id": "0"
+    }
+  ],
+  "coord_events": [
+    {
+      "type": "trigger",
+      "x": 10,
+      "y": 16,
+      "elevation": 3,
+      "var": "VAR_OPENING_STATE",
+      "var_value": "OPENING_STATE_ADOPTION_PEN",
+      "script": "SafariZone_AdoptionPen_EventScript_NotYet"
+    }
+  ],
+  "bg_events": [
+    {
+      "type": "sign",
+      "x": 14,
+      "y": 11,
+      "elevation": 0,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "SafariZone_AdoptionPen_EventScript_Sign"
+    }
+  ]
+}

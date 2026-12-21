@@ -12,8 +12,12 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 6 · Casa 4 | `data/maps/LilycoveCity_House4` | Ticket de Adoção e Vara de Pesca (uma única vez, por flag), escolhas com Δ, posição do pai, "Não vamos começar com isso agora…". |
 | 7 · Quarto | `data/maps/LilycoveCity_House4_Room` | Quarto simples; uma interação com a mala organiza tudo (fade). O pai sai nesse momento. |
 | 8 · Bilhete | `LilycoveCity_House4/scripts.inc` | Sala vazia, bilhete sobre a mesa, monólogo e **OBJETIVO**. A saída fica bloqueada até guardar as malas e ler o bilhete. Depois o pai fica na praia, perto dos barcos. |
+| 9 · Rota 121 | `data/maps/Route121` | Sem Pokémon, o jogador atravessa a rota sem batalhas (veja as proteções abaixo) até o prédio do Safari. |
+| 10 · Recepção do Safari | `Route121_SafariZoneEntrance/scripts.inc` | Ao entrar, a recepcionista chama o jogador ao balcão, pede o **Ticket de Adoção** ("comprado como presente de aniversário… feliz aniversário!") e explica o cercado. Antes de adotar, o atendente do balcão do jogo do Safari deixa passar e leva o jogador pela porta da esquerda até o cercado. |
+| 11 · Cercado de Adoção | `data/maps/SafariZone_AdoptionPen`, mapa em `dev_scripts/adoption_pen/build_pen.py` | Clareira na floresta do Safari com um cercado de pedra e a casa da cuidadora (peças da Rota 117/Creche do Emerald). Seis Pokémon de concurso **andam soltos em overworld** (sprite da própria espécie): Skitty (FOFURA), Ralts (INTELIGÊNCIA), Azurill (BELEZA), Zigzagoon (versátil), Spinda (ESTILO) e Shroomish (FORÇA). Conversar mostra o jeito de cada um, a foto e "Escolher … como parceiro?". Ao confirmar: Pokémon nível 5, fanfarra, Poké Bola, apelido opcional; o ticket é gasto. A porta da casa só libera depois da adoção e leva de volta à recepção. |
 
-**Ordem adotada:** Título → Transmissão na TV → Registro → Cabine → Desembarque no porto. O protagonista só
+**Ordem adotada:** Título → Transmissão na TV → Registro → Cabine → Desembarque no porto → … →
+Rota 121 → Recepção do Safari → Cercado de Adoção. O protagonista só
 aparece na cabine, depois de ter gênero e nome. O boot vai direto do splash do pret/RHH para
 o título (a intro original do Emerald foi removida).
 
@@ -42,9 +46,10 @@ scripts, Pokémon artistas do Centro de Concursos e as flags `0x2D`/`0x2E` (de v
 | FLAG_FISHING_ROD_RECEIVED | `FLAG_FISHING_ROD_RECEIVED` (0x22) |
 | FLAG_BAGS_STORED | `FLAG_BAGS_STORED` (0x23) |
 | FLAG_FATHER_LEFT_FOR_WORK | `FLAG_FATHER_LEFT_FOR_WORK` (0x24) |
-| FLAG_ADOPTION_TICKET_USED | `FLAG_ADOPTION_TICKET_USED` (0x25), ainda sem uso |
-| VAR_ADOPTED_SPECIES | `VAR_ADOPTED_SPECIES` (0x408B), ainda sem uso |
-| FLAG_FIRST_ADOPTION_COMPLETE | `FLAG_FIRST_ADOPTION_COMPLETE` (0x26), ainda sem uso |
+| FLAG_ADOPTION_TICKET_USED | `FLAG_ADOPTION_TICKET_USED` (0x25) |
+| VAR_ADOPTED_SPECIES | `VAR_ADOPTED_SPECIES` (0x408B): espécie escolhida no cercado |
+| FLAG_FIRST_ADOPTION_COMPLETE | `FLAG_FIRST_ADOPTION_COMPLETE` (0x26) |
+| Pokémon que saíram do cercado | `FLAG_HIDE_ADOPT_SKITTY` … `FLAG_HIDE_ADOPT_SPINDA` (0x31–0x36) |
 | progresso da abertura | `VAR_OPENING_STATE` (0x4083), valores em `include/constants/lilycove_opening.h` |
 
 Item novo: `ITEM_ADOPTION_TICKET` (Itens-chave). A Old Rod aparece como "Vara de Pesca".
@@ -62,9 +67,16 @@ Mensagens de item, nomes dos bolsos e SIM/NÃO traduzidos.
 de um roteiro de comandos e tira screenshots. Foi usado para percorrer toda a abertura.
 Veja `dev_scripts/headless/README.md`.
 
-## Ainda não implementado
-* Cenas 10–11 (atendente do Safari e interface de adoção), que dependem do catálogo de
-  adoção.
+## Recepção do Safari e Cercado de Adoção
+
+Estados novos de `VAR_OPENING_STATE`: `OPENING_STATE_SAFARI_TICKET` (13, ticket mostrado),
+`OPENING_STATE_ADOPTION_PEN` (14, a cuidadora já explicou) e `OPENING_STATE_ADOPTED` (15).
+Os Pokémon do cercado usam `OBJ_EVENT_GFX_ADOPT(SPECIES_…)` (`include/constants/lilycove_opening.h`),
+igual a `OBJ_EVENT_GFX_SPECIES()` mas sem o sufixo `u`, para o assembler dos eventos de mapa aceitar.
+
+![recepção do Safari](safari_recepcao.png)
+![Pokémon andando no cercado](cercado_adocao.gif)
+![escolha do parceiro](adocao_escolha.png)
 
 ## A transmissão na TV (Novo Jogo)
 

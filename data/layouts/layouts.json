@@ -9356,6 +9356,17 @@
       "border_filepath": "data/layouts/OneIsland_KindleRoad_EmberSpa_Frlg/border.bin",
       "blockdata_filepath": "data/layouts/OneIsland_KindleRoad_EmberSpa_Frlg/map.bin",
       "layout_version": "frlg"
+    },
+    {
+      "id": "LAYOUT_SAFARI_ZONE_ADOPTION_PEN",
+      "name": "SafariZone_AdoptionPen_Layout",
+      "width": 22,
+      "height": 20,
+      "primary_tileset": "gTileset_General",
+      "secondary_tileset": "gTileset_Mauville",
+      "border_filepath": "data/layouts/SafariZone_AdoptionPen/border.bin",
+      "blockdata_filepath": "data/layouts/SafariZone_AdoptionPen/map.bin",
+      "layout_version": "emerald"
     }
   ]
 }

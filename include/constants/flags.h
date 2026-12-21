@@ -68,12 +68,12 @@
 #define FLAG_UNUSED_0x02E    0x2E // Unused Flag
 #define FLAG_OPENING_ARRIVED               0x2F // Lilycove opening
 #define FLAG_SAW_EMPTY_LIVING_ROOM         0x30 // Lilycove opening
-#define FLAG_UNUSED_0x031    0x31 // Unused Flag
-#define FLAG_UNUSED_0x032    0x32 // Unused Flag
-#define FLAG_UNUSED_0x033    0x33 // Unused Flag
-#define FLAG_UNUSED_0x034    0x34 // Unused Flag
-#define FLAG_UNUSED_0x035    0x35 // Unused Flag
-#define FLAG_UNUSED_0x036    0x36 // Unused Flag
+#define FLAG_HIDE_ADOPT_SKITTY          0x31 // Lilycove opening: adopted from the pen
+#define FLAG_HIDE_ADOPT_ZIGZAGOON       0x32 // Lilycove opening: adopted from the pen
+#define FLAG_HIDE_ADOPT_SHROOMISH       0x33 // Lilycove opening: adopted from the pen
+#define FLAG_HIDE_ADOPT_AZURILL         0x34 // Lilycove opening: adopted from the pen
+#define FLAG_HIDE_ADOPT_RALTS           0x35 // Lilycove opening: adopted from the pen
+#define FLAG_HIDE_ADOPT_SPINDA          0x36 // Lilycove opening: adopted from the pen
 #define FLAG_UNUSED_0x037    0x37 // Unused Flag
 #define FLAG_UNUSED_0x038    0x38 // Unused Flag
 #define FLAG_UNUSED_0x039    0x39 // Unused Flag

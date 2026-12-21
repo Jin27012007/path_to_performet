@@ -496,6 +496,7 @@ gStdScripts_End::
 	.include "data/maps/SafariZone_North/scripts.inc"
 	.include "data/maps/SafariZone_Southwest/scripts.inc"
 	.include "data/maps/SafariZone_South/scripts.inc"
+	.include "data/maps/SafariZone_AdoptionPen/scripts.inc"
 	.include "data/maps/BattleFrontier_OutsideWest/scripts.inc"
 	.include "data/maps/BattleFrontier_BattleTowerLobby/scripts.inc"
 	.include "data/maps/BattleFrontier_BattleTowerElevator/scripts.inc"
