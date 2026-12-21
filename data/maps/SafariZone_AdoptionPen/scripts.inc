@@ -1,5 +1,6 @@
 @ =============================================================================
-@ Abertura — Cena 11: Cercado de Adoção do Safari. Seis Pokémon de concurso
+@ Abertura — Cena 11: Cercado de Adoção, atrás do prédio do Safari (o jogador
+@ sai pela porta dos fundos da recepção). Seis Pokémon de concurso
 @ andam soltos no cercado (sprites de overworld da espécie); o jogador conversa
 @ com eles e adota um com o Ticket de Adoção.
 @ =============================================================================
@@ -14,7 +15,7 @@ SafariZone_AdoptionPen_OnTransition:
 	end
 
 SafariZone_AdoptionPen_EventScript_CaretakerAtGate::
-	setobjectxyperm LOCALID_PEN_CARETAKER, 13, 11
+	setobjectxyperm LOCALID_PEN_CARETAKER, 12, 11
 	setobjectmovementtype LOCALID_PEN_CARETAKER, MOVEMENT_TYPE_FACE_LEFT
 	return
 
@@ -44,13 +45,18 @@ SafariZone_AdoptionPen_Movement_CaretakerToPlayer:
 	step_end
 
 SafariZone_AdoptionPen_Movement_CaretakerToGate:
-	walk_right
-	walk_right
+	walk_left
+	walk_left
+	walk_left
+	walk_left
 	walk_up
 	walk_up
 	walk_up
 	walk_up
 	walk_up
+	walk_up
+	walk_up
+	walk_left
 	face_left
 	step_end
 
@@ -67,7 +73,7 @@ SafariZone_AdoptionPen_EventScript_CaretakerAfter::
 	release
 	end
 
-@ Antes de adotar, a porta da casa (volta à recepção) fica bloqueada.
+@ Antes de adotar, a porta do prédio (volta à recepção) fica bloqueada.
 SafariZone_AdoptionPen_EventScript_NotYet::
 	lockall
 	msgbox SafariZone_AdoptionPen_Text_NotYet, MSGBOX_DEFAULT
@@ -243,8 +249,8 @@ SafariZone_AdoptionPen_Text_CaretakerHint:
 
 SafariZone_AdoptionPen_Text_CaretakerAfter:
 	.string "CUIDADORA: Cuide bem do seu parceiro!\p"
-	.string "A porta da casa leva de volta\n"
-	.string "à recepção do Safari.$"
+	.string "A porta do prédio leva de volta\n"
+	.string "à recepção.$"
 
 SafariZone_AdoptionPen_Text_NotYet:
 	.string "CUIDADORA: Ei! Você ainda não\n"
@@ -281,8 +287,8 @@ SafariZone_AdoptionPen_Text_CaretakerCongrats:
 	.string "combinam.\p"
 	.string "{STR_VAR_1} vai ser um ótimo parceiro\n"
 	.string "de palco. Boa sorte nos concursos!\p"
-	.string "A porta da casa leva de volta\n"
-	.string "à recepção do Safari.$"
+	.string "A porta do prédio leva de volta\n"
+	.string "à recepção.$"
 
 SafariZone_AdoptionPen_Text_Skitty:
 	.string "Skitty corre atrás do próprio rabo\n"

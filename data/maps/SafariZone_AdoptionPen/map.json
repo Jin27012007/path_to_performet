@@ -18,8 +18,8 @@
     {
       "local_id": "LOCALID_PEN_CARETAKER",
       "graphics_id": "OBJ_EVENT_GFX_PICNICKER",
-      "x": 12,
-      "y": 16,
+      "x": 18,
+      "y": 18,
       "elevation": 3,
       "movement_type": "MOVEMENT_TYPE_FACE_LEFT",
       "movement_range_x": 0,
@@ -32,7 +32,7 @@
     {
       "local_id": "LOCALID_ADOPT_SKITTY",
       "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_SKITTY)",
-      "x": 6,
+      "x": 5,
       "y": 6,
       "elevation": 3,
       "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
@@ -46,7 +46,7 @@
     {
       "local_id": "LOCALID_ADOPT_RALTS",
       "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_RALTS)",
-      "x": 10,
+      "x": 9,
       "y": 6,
       "elevation": 3,
       "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
@@ -60,7 +60,7 @@
     {
       "local_id": "LOCALID_ADOPT_AZURILL",
       "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_AZURILL)",
-      "x": 14,
+      "x": 13,
       "y": 6,
       "elevation": 3,
       "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
@@ -74,7 +74,7 @@
     {
       "local_id": "LOCALID_ADOPT_ZIGZAGOON",
       "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_ZIGZAGOON)",
-      "x": 7,
+      "x": 6,
       "y": 8,
       "elevation": 3,
       "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
@@ -88,7 +88,7 @@
     {
       "local_id": "LOCALID_ADOPT_SPINDA",
       "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_SPINDA)",
-      "x": 11,
+      "x": 10,
       "y": 8,
       "elevation": 3,
       "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
@@ -102,7 +102,7 @@
     {
       "local_id": "LOCALID_ADOPT_SHROOMISH",
       "graphics_id": "OBJ_EVENT_GFX_ADOPT(SPECIES_SHROOMISH)",
-      "x": 14,
+      "x": 13,
       "y": 8,
       "elevation": 3,
       "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
@@ -116,8 +116,8 @@
   ],
   "warp_events": [
     {
-      "x": 10,
-      "y": 15,
+      "x": 16,
+      "y": 17,
       "elevation": 0,
       "dest_map": "MAP_ROUTE121_SAFARI_ZONE_ENTRANCE",
       "dest_warp_id": "0"
@@ -126,8 +126,8 @@
   "coord_events": [
     {
       "type": "trigger",
-      "x": 10,
-      "y": 16,
+      "x": 16,
+      "y": 18,
       "elevation": 3,
       "var": "VAR_OPENING_STATE",
       "var_value": "OPENING_STATE_ADOPTION_PEN",
@@ -137,7 +137,7 @@
   "bg_events": [
     {
       "type": "sign",
-      "x": 14,
+      "x": 7,
       "y": 11,
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",

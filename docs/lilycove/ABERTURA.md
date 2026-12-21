@@ -14,7 +14,7 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 8 · Bilhete | `LilycoveCity_House4/scripts.inc` | Sala vazia, bilhete sobre a mesa, monólogo e **OBJETIVO**. A saída fica bloqueada até guardar as malas e ler o bilhete. Depois o pai fica na praia, perto dos barcos. |
 | 9 · Rota 121 | `data/maps/Route121` | Sem Pokémon, o jogador atravessa a rota sem batalhas (veja as proteções abaixo) até o prédio do Safari. |
 | 10 · Recepção do Safari | `Route121_SafariZoneEntrance/scripts.inc` | Ao entrar, a recepcionista chama o jogador ao balcão, pede o **Ticket de Adoção** ("comprado como presente de aniversário… feliz aniversário!") e explica o cercado. Antes de adotar, o atendente do balcão do jogo do Safari deixa passar e leva o jogador pela porta da esquerda até o cercado. |
-| 11 · Cercado de Adoção | `data/maps/SafariZone_AdoptionPen`, mapa em `dev_scripts/adoption_pen/build_pen.py` | Clareira na floresta do Safari com um cercado de pedra e a casa da cuidadora (peças da Rota 117/Creche do Emerald). Seis Pokémon de concurso **andam soltos em overworld** (sprite da própria espécie): Skitty (FOFURA), Ralts (INTELIGÊNCIA), Azurill (BELEZA), Zigzagoon (versátil), Spinda (ESTILO) e Shroomish (FORÇA). Conversar mostra o jeito de cada um, a foto e "Escolher … como parceiro?". Ao confirmar: Pokémon nível 5, fanfarra, Poké Bola, apelido opcional; o ticket é gasto. A porta da casa só libera depois da adoção e leva de volta à recepção. |
+| 11 · Cercado de Adoção | `data/maps/SafariZone_AdoptionPen`, mapa em `dev_scripts/adoption_pen/build_pen.py` | Clareira logo atrás do prédio do Safari, com um cercado de pedra (a cerca dos jardins da Rota 117). O jogador sai pela porta dos fundos da própria recepção, com a mesma fachada que o Emerald usa no Safari Sul. Seis Pokémon de concurso **andam soltos em overworld** (sprite da própria espécie): Skitty (FOFURA), Ralts (INTELIGÊNCIA), Azurill (BELEZA), Zigzagoon (versátil), Spinda (ESTILO) e Shroomish (FORÇA). Conversar mostra o jeito de cada um, a foto e "Escolher … como parceiro?". Ao confirmar: Pokémon nível 5, fanfarra, Poké Bola, apelido opcional; o ticket é gasto. A porta do prédio só libera depois da adoção e leva de volta à recepção. |
 
 **Ordem adotada:** Título → Transmissão na TV → Registro → Cabine → Desembarque no porto → … →
 Rota 121 → Recepção do Safari → Cercado de Adoção. O protagonista só
@@ -75,6 +75,7 @@ Os Pokémon do cercado usam `OBJ_EVENT_GFX_ADOPT(SPECIES_…)` (`include/constan
 igual a `OBJ_EVENT_GFX_SPECIES()` mas sem o sufixo `u`, para o assembler dos eventos de mapa aceitar.
 
 ![recepção do Safari](safari_recepcao.png)
+![saída pelos fundos do prédio do Safari](cercado_chegada.png)
 ![Pokémon andando no cercado](cercado_adocao.gif)
 ![escolha do parceiro](adocao_escolha.png)
 
