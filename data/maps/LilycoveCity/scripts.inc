@@ -1193,7 +1193,7 @@ LilycoveCity_EventScript_RivalBump::
 	lockall
 	getplayerxy VAR_TEMP_2, VAR_TEMP_3
 	copyvar VAR_TEMP_4, VAR_TEMP_2
-	addvar VAR_TEMP_4, 8
+	addvar VAR_TEMP_4, 11
 	call_if_eq VAR_0x8008, 1, LilycoveCity_EventScript_RivalBumpRowBelow
 	setobjectxyperm LOCALID_LILYCOVE_SINNOH_RIVAL, VAR_TEMP_4, VAR_TEMP_3
 	addobject LOCALID_LILYCOVE_SINNOH_RIVAL
@@ -1379,6 +1379,9 @@ LilycoveCity_Movement_PlayerKnockedDown:
 	step_end
 
 LilycoveCity_Movement_RivalRunsIn:
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
 	walk_fast_left
 	walk_fast_left
 	walk_fast_left
