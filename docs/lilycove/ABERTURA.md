@@ -15,6 +15,7 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 9 · Rota 121 | `data/maps/Route121` | Sem Pokémon, o jogador atravessa a rota sem batalhas (veja as proteções abaixo) até o prédio do Safari. |
 | 10 · Recepção do Safari | `Route121_SafariZoneEntrance/scripts.inc` | Ao entrar, a recepcionista chama o jogador ao balcão, pede o **Ticket de Adoção** ("comprado como presente de aniversário… feliz aniversário!") e explica o cercado. Antes de adotar, o atendente do balcão do jogo do Safari deixa passar e leva o jogador pela porta da esquerda até o cercado. |
 | 11 · Cercado de Adoção | `data/maps/SafariZone_AdoptionPen`, mapa em `dev_scripts/adoption_pen/build_pen.py` | Clareira logo atrás do prédio do Safari, com um cercado de pedra (a cerca dos jardins da Rota 117). O jogador sai pela porta dos fundos da própria recepção, com a mesma fachada que o Emerald usa no Safari Sul. Seis Pokémon de concurso **andam soltos em overworld** (sprite da própria espécie): Skitty (FOFURA), Ralts (INTELIGÊNCIA), Azurill (BELEZA), Zigzagoon (versátil), Spinda (ESTILO) e Shroomish (FORÇA). Conversar mostra o jeito de cada um, a foto e "Escolher … como parceiro?". Ao confirmar: Pokémon nível 5, fanfarra, Poké Bola, apelido opcional; o ticket é gasto. A porta do prédio só libera depois da adoção e leva de volta à recepção. |
+| 12 · A rival de Sinnoh | `LilycoveCity/scripts.inc` (`RivalBump`) | Voltando para casa depois da adoção, perto do bairro, a patricinha de Sinnoh (hospedada no Hotel Cove Lily) vem correndo pela rua gritando "Sai da frente!", esbarra no jogador, que é empurrado para o lado, comenta o Pokémon adotado, se apresenta como a primeira rival da temporada e some pela avenida. Gatilhos: a rua em x 34 (linhas 21–24, vindo da Rota 121) e a frente da Casa 4 (41,19), para quem chegar por outro caminho. Usa o slot do rival original do Emerald (objeto 17, sprite da Beauty, escondido por `FLAG_HIDE_LILYCOVE_CITY_RIVAL`). O Rich Boy da rua agora fica parado em (31,22) para não bloquear a saída dela. |
 
 **Ordem adotada:** Título → Transmissão na TV → Registro → Cabine → Desembarque no porto → … →
 Rota 121 → Recepção do Safari → Cercado de Adoção. O protagonista só
@@ -70,7 +71,8 @@ Veja `dev_scripts/headless/README.md`.
 ## Recepção do Safari e Cercado de Adoção
 
 Estados novos de `VAR_OPENING_STATE`: `OPENING_STATE_SAFARI_TICKET` (13, ticket mostrado),
-`OPENING_STATE_ADOPTION_PEN` (14, a cuidadora já explicou) e `OPENING_STATE_ADOPTED` (15).
+`OPENING_STATE_ADOPTION_PEN` (14, a cuidadora já explicou), `OPENING_STATE_ADOPTED` (15) e
+`OPENING_STATE_RIVAL_MET` (16, esbarrou na rival de Sinnoh).
 Os Pokémon do cercado usam `OBJ_EVENT_GFX_ADOPT(SPECIES_…)` (`include/constants/lilycove_opening.h`),
 igual a `OBJ_EVENT_GFX_SPECIES()` mas sem o sufixo `u`, para o assembler dos eventos de mapa aceitar.
 
@@ -78,6 +80,7 @@ igual a `OBJ_EVENT_GFX_SPECIES()` mas sem o sufixo `u`, para o assembler dos eve
 ![saída pelos fundos do prédio do Safari](cercado_chegada.png)
 ![Pokémon andando no cercado](cercado_adocao.gif)
 ![escolha do parceiro](adocao_escolha.png)
+![esbarrão da rival de Sinnoh](rival_esbarrao.gif)
 
 ## A transmissão na TV (Novo Jogo)
 

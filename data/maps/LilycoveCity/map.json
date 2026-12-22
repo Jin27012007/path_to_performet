@@ -63,11 +63,11 @@
     {
       "graphics_id": "OBJ_EVENT_GFX_RICH_BOY",
       "x": 31,
-      "y": 24,
+      "y": 22,
       "elevation": 3,
-      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
-      "movement_range_x": 1,
-      "movement_range_y": 1,
+      "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
+      "movement_range_x": 0,
+      "movement_range_y": 0,
       "trainer_type": "TRAINER_TYPE_NONE",
       "trainer_sight_or_berry_tree_id": "0",
       "script": "LilycoveCity_EventScript_RichBoy",
@@ -230,17 +230,18 @@
       "flag": "0"
     },
     {
-      "graphics_id": "OBJ_EVENT_GFX_VAR_0",
+      "graphics_id": "OBJ_EVENT_GFX_BEAUTY",
       "x": 60,
       "y": 21,
-      "elevation": 5,
-      "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
-      "movement_range_x": 1,
-      "movement_range_y": 1,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_LEFT",
+      "movement_range_x": 0,
+      "movement_range_y": 0,
       "trainer_type": "TRAINER_TYPE_NONE",
       "trainer_sight_or_berry_tree_id": "0",
-      "script": "LilycoveCity_EventScript_Rival",
-      "flag": "FLAG_HIDE_LILYCOVE_CITY_RIVAL"
+      "script": "LilycoveCity_EventScript_SinnohRival",
+      "flag": "FLAG_HIDE_LILYCOVE_CITY_RIVAL",
+      "local_id": "LOCALID_LILYCOVE_SINNOH_RIVAL"
     },
     {
       "graphics_id": "OBJ_EVENT_GFX_SCHOOL_KID_M",
@@ -1007,7 +1008,53 @@
       "dest_warp_id": "0"
     }
   ],
-  "coord_events": [],
+  "coord_events": [
+    {
+      "type": "trigger",
+      "x": 34,
+      "y": 21,
+      "elevation": 3,
+      "var": "VAR_OPENING_STATE",
+      "var_value": "OPENING_STATE_ADOPTED",
+      "script": "LilycoveCity_EventScript_RivalBump_Street21"
+    },
+    {
+      "type": "trigger",
+      "x": 34,
+      "y": 22,
+      "elevation": 3,
+      "var": "VAR_OPENING_STATE",
+      "var_value": "OPENING_STATE_ADOPTED",
+      "script": "LilycoveCity_EventScript_RivalBump_Street22"
+    },
+    {
+      "type": "trigger",
+      "x": 34,
+      "y": 23,
+      "elevation": 3,
+      "var": "VAR_OPENING_STATE",
+      "var_value": "OPENING_STATE_ADOPTED",
+      "script": "LilycoveCity_EventScript_RivalBump_Street23"
+    },
+    {
+      "type": "trigger",
+      "x": 34,
+      "y": 24,
+      "elevation": 3,
+      "var": "VAR_OPENING_STATE",
+      "var_value": "OPENING_STATE_ADOPTED",
+      "script": "LilycoveCity_EventScript_RivalBump_Street24"
+    },
+    {
+      "type": "trigger",
+      "x": 41,
+      "y": 19,
+      "elevation": 3,
+      "var": "VAR_OPENING_STATE",
+      "var_value": "OPENING_STATE_ADOPTED",
+      "script": "LilycoveCity_EventScript_RivalBump_Door"
+    }
+  ],
   "bg_events": [
     {
       "type": "sign",

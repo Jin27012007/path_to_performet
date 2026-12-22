@@ -1159,3 +1159,263 @@ LilycoveCity_EventScript_BeachSign::
 LilycoveCity_Text_BeachSign:
 	.string "{DOWN_ARROW} PRAIA DE LILYCOVE\n"
 	.string "{RIGHT_ARROW} HOTEL COVE LILY$"
+
+@ =============================================================================
+@ Abertura — Cena 12: voltando para casa depois da adoção, perto do bairro, a
+@ primeira rival da temporada (a patricinha de Sinnoh hospedada no Hotel Cove
+@ Lily) passa correndo, esbarra no jogador e manda sair da frente.
+@ Gatilhos: a rua em x 34 (linhas 21-24, vindo da Rota 121) e a frente da
+@ Casa 4 (41,19), para quem chegar por outro caminho. VAR_0x8008 = caso.
+@ =============================================================================
+
+LilycoveCity_EventScript_RivalBump_Street21::
+	setvar VAR_0x8008, 0
+	goto LilycoveCity_EventScript_RivalBump
+
+LilycoveCity_EventScript_RivalBump_Street22::
+	setvar VAR_0x8008, 1
+	goto LilycoveCity_EventScript_RivalBump
+
+LilycoveCity_EventScript_RivalBump_Street23::
+	setvar VAR_0x8008, 2
+	goto LilycoveCity_EventScript_RivalBump
+
+LilycoveCity_EventScript_RivalBump_Street24::
+	setvar VAR_0x8008, 3
+	goto LilycoveCity_EventScript_RivalBump
+
+LilycoveCity_EventScript_RivalBump_Door::
+	setvar VAR_0x8008, 4
+	goto LilycoveCity_EventScript_RivalBump
+
+LilycoveCity_EventScript_RivalBump::
+	lockall
+	getplayerxy VAR_TEMP_2, VAR_TEMP_3
+	copyvar VAR_TEMP_4, VAR_TEMP_2
+	addvar VAR_TEMP_4, 8
+	setobjectxyperm LOCALID_LILYCOVE_SINNOH_RIVAL, VAR_TEMP_4, VAR_TEMP_3
+	addobject LOCALID_LILYCOVE_SINNOH_RIVAL
+	msgbox LilycoveCity_Text_RivalOffscreen, MSGBOX_DEFAULT
+	closemessage
+	applymovement LOCALID_PLAYER, Common_Movement_FaceRight
+	waitmovement 0
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalRunsIn
+	waitmovement 0
+	playse SE_WALL_HIT
+	call_if_eq VAR_0x8008, 0, LilycoveCity_EventScript_RivalBumpKnock_Street21
+	call_if_eq VAR_0x8008, 1, LilycoveCity_EventScript_RivalBumpKnock_Street22
+	call_if_eq VAR_0x8008, 2, LilycoveCity_EventScript_RivalBumpKnock_Street23
+	call_if_eq VAR_0x8008, 3, LilycoveCity_EventScript_RivalBumpKnock_Street24
+	call_if_eq VAR_0x8008, 4, LilycoveCity_EventScript_RivalBumpKnock_Door
+	waitmovement 0
+	applymovement LOCALID_PLAYER, Common_Movement_ExclamationMark
+	waitmovement 0
+	msgbox LilycoveCity_Text_RivalBump, MSGBOX_DEFAULT
+	bufferspeciesname STR_VAR_1, VAR_ADOPTED_SPECIES
+	msgbox LilycoveCity_Text_RivalSeesPartner, MSGBOX_DEFAULT
+	msgbox LilycoveCity_Text_RivalIntro, MSGBOX_DEFAULT
+	closemessage
+	call_if_eq VAR_0x8008, 0, LilycoveCity_EventScript_RivalBumpExit_Street21
+	call_if_eq VAR_0x8008, 1, LilycoveCity_EventScript_RivalBumpExit_Street22
+	call_if_eq VAR_0x8008, 2, LilycoveCity_EventScript_RivalBumpExit_Street23
+	call_if_eq VAR_0x8008, 3, LilycoveCity_EventScript_RivalBumpExit_Street24
+	call_if_eq VAR_0x8008, 4, LilycoveCity_EventScript_RivalBumpExit_Door
+	waitmovement 0
+	removeobject LOCALID_LILYCOVE_SINNOH_RIVAL
+	msgbox LilycoveCity_Text_PlayerAfterRival, MSGBOX_DEFAULT
+	closemessage
+	setvar VAR_OPENING_STATE, OPENING_STATE_RIVAL_MET
+	releaseall
+	end
+
+LilycoveCity_EventScript_RivalBumpKnock_Street21::
+	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerKnockedDown
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalStops_Street21
+	return
+
+LilycoveCity_EventScript_RivalBumpExit_Street21::
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalRunsOff_Street21
+	return
+
+LilycoveCity_Movement_RivalStops_Street21:
+	walk_left
+	face_down
+	step_end
+
+LilycoveCity_Movement_RivalRunsOff_Street21:
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	step_end
+
+LilycoveCity_EventScript_RivalBumpKnock_Street22::
+	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerKnockedUp
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalStops_Street22
+	return
+
+LilycoveCity_EventScript_RivalBumpExit_Street22::
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalRunsOff_Street22
+	return
+
+LilycoveCity_Movement_RivalStops_Street22:
+	walk_left
+	face_up
+	step_end
+
+LilycoveCity_Movement_RivalRunsOff_Street22:
+	walk_fast_down
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	step_end
+
+LilycoveCity_EventScript_RivalBumpKnock_Street23::
+	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerKnockedUp
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalStops_Street23
+	return
+
+LilycoveCity_EventScript_RivalBumpExit_Street23::
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalRunsOff_Street23
+	return
+
+LilycoveCity_Movement_RivalStops_Street23:
+	walk_left
+	face_up
+	step_end
+
+LilycoveCity_Movement_RivalRunsOff_Street23:
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	step_end
+
+LilycoveCity_EventScript_RivalBumpKnock_Street24::
+	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerKnockedUp
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalStops_Street24
+	return
+
+LilycoveCity_EventScript_RivalBumpExit_Street24::
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalRunsOff_Street24
+	return
+
+LilycoveCity_Movement_RivalStops_Street24:
+	walk_left
+	face_up
+	step_end
+
+LilycoveCity_Movement_RivalRunsOff_Street24:
+	walk_fast_left
+	walk_fast_left
+	walk_fast_up
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	step_end
+
+LilycoveCity_EventScript_RivalBumpKnock_Door::
+	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerKnockedDown
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalStops_Door
+	return
+
+LilycoveCity_EventScript_RivalBumpExit_Door::
+	applymovement LOCALID_LILYCOVE_SINNOH_RIVAL, LilycoveCity_Movement_RivalRunsOff_Door
+	return
+
+LilycoveCity_Movement_RivalStops_Door:
+	walk_left
+	face_down
+	step_end
+
+LilycoveCity_Movement_RivalRunsOff_Door:
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	step_end
+
+@ empurrado para o lado, ainda olhando para a rival
+LilycoveCity_Movement_PlayerKnockedUp:
+	lock_facing_direction
+	walk_fast_up
+	unlock_facing_direction
+	face_down
+	step_end
+
+@ empurrado para o lado, ainda olhando para a rival
+LilycoveCity_Movement_PlayerKnockedDown:
+	lock_facing_direction
+	walk_fast_down
+	unlock_facing_direction
+	face_up
+	step_end
+
+LilycoveCity_Movement_RivalRunsIn:
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	walk_fast_left
+	step_end
+
+@ A rival fica escondida (FLAG_HIDE_LILYCOVE_CITY_RIVAL) fora das cenas.
+LilycoveCity_EventScript_SinnohRival::
+	msgbox LilycoveCity_Text_RivalNoTime, MSGBOX_NPC
+	end
+
+LilycoveCity_Text_RivalOffscreen:
+	.string "???: Sai da frente! Sai da frente!$"
+
+LilycoveCity_Text_RivalBump:
+	.string "???: Ai! Você não ouviu, não?\n"
+	.string "Eu falei pra sair da frente!\p"
+	.string "Quase amassou meu vestido novo.\n"
+	.string "Sabe quanto custa um tecido de\l"
+	.string "Jubilife? Claro que não sabe.$"
+
+LilycoveCity_Text_RivalSeesPartner:
+	.string "???: …Hm? Esse {STR_VAR_1} é seu?\p"
+	.string "Então você também se inscreveu na\n"
+	.string "temporada. Que fofo.\p"
+	.string "Pena que só fofura não ganha\n"
+	.string "concurso.$"
+
+LilycoveCity_Text_RivalIntro:
+	.string "???: Eu vim de Sinnoh só pra levar\n"
+	.string "o título desta temporada.\p"
+	.string "Estou hospedada no Hotel Cove Lily…\n"
+	.string "na cobertura, é claro.\p"
+	.string "Se a gente se cruzar no palco, tenta\n"
+	.string "não tropeçar, tá?\p"
+	.string "Agora, com licença.\n"
+	.string "Eu tenho hora marcada!$"
+
+LilycoveCity_Text_PlayerAfterRival:
+	.string "Ela sumiu na avenida tão rápido\n"
+	.string "quanto apareceu.\p"
+	.string "…Quem ela pensa que é?$"
+
+LilycoveCity_Text_RivalNoTime:
+	.string "???: Agora não! Estou atrasada!$"

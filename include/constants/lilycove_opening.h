@@ -17,7 +17,8 @@
 #define OPENING_STATE_FREE        12 // note read: go to the Safari
 #define OPENING_STATE_SAFARI_TICKET 13 // ticket shown at the Safari reception: go to the adoption pen
 #define OPENING_STATE_ADOPTION_PEN 14 // briefed by the caretaker: choose a partner in the pen
-#define OPENING_STATE_ADOPTED     15 // first Pokémon adopted
+#define OPENING_STATE_ADOPTED     15 // first Pokémon adopted: free to walk home
+#define OPENING_STATE_RIVAL_MET   16 // bumped into the Sinnoh rival near the residential district
 
 // Partner Pokémon walking in the adoption pen (overworld sprites of the species).
 // Same as OBJ_EVENT_GFX_SPECIES(), spelled without the 'u' suffix so the assembler takes it.
