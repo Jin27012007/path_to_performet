@@ -1164,8 +1164,9 @@ LilycoveCity_Text_BeachSign:
 @ Abertura — Cena 12: voltando para casa depois da adoção, perto do bairro, a
 @ primeira rival da temporada (a patricinha de Sinnoh hospedada no Hotel Cove
 @ Lily) passa correndo, esbarra no jogador e manda sair da frente.
-@ Gatilhos: a rua em x 34 (linhas 21-24, vindo da Rota 121) e a frente da
-@ Casa 4 (41,19), para quem chegar por outro caminho. VAR_0x8008 = caso.
+@ Gatilhos: a rua acima da Loja de Departamentos em x 21 (linhas 21-24, vindo
+@ da Rota 121), longe das torres do Centro de Concursos, e a frente da Casa 4
+@ (41,19), para quem chegar por outro caminho. VAR_0x8008 = caso.
 @ =============================================================================
 
 LilycoveCity_EventScript_RivalBump_Street21::
@@ -1193,6 +1194,7 @@ LilycoveCity_EventScript_RivalBump::
 	getplayerxy VAR_TEMP_2, VAR_TEMP_3
 	copyvar VAR_TEMP_4, VAR_TEMP_2
 	addvar VAR_TEMP_4, 8
+	call_if_eq VAR_0x8008, 1, LilycoveCity_EventScript_RivalBumpRowBelow
 	setobjectxyperm LOCALID_LILYCOVE_SINNOH_RIVAL, VAR_TEMP_4, VAR_TEMP_3
 	addobject LOCALID_LILYCOVE_SINNOH_RIVAL
 	msgbox LilycoveCity_Text_RivalOffscreen, MSGBOX_DEFAULT
@@ -1227,6 +1229,11 @@ LilycoveCity_EventScript_RivalBump::
 	setvar VAR_OPENING_STATE, OPENING_STATE_RIVAL_MET
 	releaseall
 	end
+
+@ na linha 22 a rua é fechada a leste: ela vem pela linha de baixo
+LilycoveCity_EventScript_RivalBumpRowBelow::
+	addvar VAR_TEMP_3, 1
+	return
 
 LilycoveCity_EventScript_RivalBumpKnock_Street21::
 	applymovement LOCALID_PLAYER, LilycoveCity_Movement_PlayerKnockedDown
@@ -1264,11 +1271,13 @@ LilycoveCity_EventScript_RivalBumpExit_Street22::
 
 LilycoveCity_Movement_RivalStops_Street22:
 	walk_left
+	walk_up
 	face_up
 	step_end
 
 LilycoveCity_Movement_RivalRunsOff_Street22:
 	walk_fast_down
+	walk_fast_left
 	walk_fast_left
 	walk_fast_left
 	walk_fast_left
@@ -1320,7 +1329,6 @@ LilycoveCity_Movement_RivalStops_Street24:
 LilycoveCity_Movement_RivalRunsOff_Street24:
 	walk_fast_left
 	walk_fast_left
-	walk_fast_up
 	walk_fast_left
 	walk_fast_left
 	walk_fast_left
