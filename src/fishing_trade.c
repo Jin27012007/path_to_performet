@@ -223,32 +223,49 @@ void FishmongerSell(void)
 // while it is outside: full = caught, empty = it got away. How long the Pokémon stayed
 // in the zone (the "quality") makes the bait's rarer Pokémon more likely.
 #include "main.h"
+#include "palette.h"
 #include "window.h"
 #include "constants/rgb.h"
 
-#define REEL_WIN_W       4  // tiles
+#define REEL_WIN_W       5  // tiles
 #define REEL_WIN_H       12
-#define TRACK_X          2
-#define TRACK_Y          2
-#define TRACK_W          18
-#define TRACK_H          92
-#define METER_X          23
+#define REEL_PAL         13 // BG palette slot free on the field (tilesets use 0-12)
+#define TRACK_X          4
+#define TRACK_Y          4
+#define TRACK_W          22
+#define TRACK_H          88
+#define METER_X          29
 #define METER_W          7
-#define FISH_H           6
+#define FISH_H           6  // hit box; the Magikarp is drawn centered on it
+#define FISH_MARGIN      3  // keeps the drawing inside the water
+#define MAGIKARP_W       18
+#define MAGIKARP_H       12
 #define PROGRESS_MAX     1000
 #define REEL_TIME_LIMIT  (30 * 60)
 #define SUB              16  // positions in 1/16 px
 
-// palette 15 (standard menu palette)
-#define C_WHITE   1
-#define C_DARK    2
-#define C_LIGHT   3
-#define C_RED     4
-#define C_ORANGE  5
-#define C_GREEN   6
-#define C_LGREEN  7
-#define C_BLUE    8
-#define C_LBLUE   9
+// palette and Magikarp from dev_scripts/fishing/reel_art.py
+enum {
+    C_CLEAR, C_WATER_1, C_WATER_2, C_WATER_3, C_WOOD, C_WOOD_DARK, C_OUTLINE,
+    C_ZONE_LIGHT, C_ZONE, C_ZONE_DARK, C_KARP, C_KARP_DARK, C_GOLD, C_WHITE, C_SLOT, C_LOW,
+};
+static const u16 sReelPalette[16] = {
+    RGB(0, 0, 0), RGB(21, 28, 31), RGB(14, 23, 30), RGB(9, 17, 27), RGB(28, 22, 14), RGB(20, 13, 7), RGB(6, 5, 7), RGB(23, 31, 19), RGB(13, 26, 12), RGB(5, 18, 9), RGB(30, 14, 8), RGB(22, 7, 6), RGB(31, 27, 11), RGB(31, 31, 31), RGB(11, 9, 12), RGB(29, 9, 9),
+};
+static const u8 sMagikarpPixels[MAGIKARP_H][MAGIKARP_W] = {
+    { 0,  0,  0,  0,  0,  0, 12,  0,  0, 12,  0,  0, 12,  0,  0,  0,  0,  0},
+    { 0,  0,  0,  0,  0, 12, 12, 12, 12, 12, 12, 12, 12, 12,  0,  0,  0,  0},
+    { 0,  0,  0,  0,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  0,  0,  0,  0},
+    { 0,  0,  0,  6, 10, 13, 13, 13, 10, 10, 10, 10, 10, 10, 10,  6, 12, 12},
+    { 0,  0,  6, 10, 13,  6,  6, 13, 10, 11, 10, 10, 11, 10, 10,  6, 12, 12},
+    { 0,  6, 10, 10, 13, 13, 13, 10, 10, 10, 10, 10, 10, 10, 10, 10, 12, 12},
+    { 6, 13, 13, 10, 10, 10, 10, 10, 10, 11, 10, 10, 11, 10, 10,  6, 12, 12},
+    {13,  6,  6, 13, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,  6, 12, 12},
+    { 6, 13, 13, 10, 13, 13, 13, 13, 10, 10, 10, 11, 10, 10,  6,  0, 12, 12},
+    {12,  6, 10, 13, 13, 13, 13, 13, 13, 13, 10, 10, 10,  6,  0,  0,  0,  0},
+    {12,  0,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  0,  0,  0,  0,  0},
+    { 0,  0,  0,  0, 12, 12,  0,  0,  0,  0,  0, 12, 12,  0,  0,  0,  0,  0},
+};
 
 static EWRAM_DATA struct {
     u8 windowId;
@@ -262,6 +279,7 @@ static EWRAM_DATA struct {
     u16 frames;
     u16 framesIn;
     u8 quality;
+    u8 tick;        // animation counter
 } sReel = {0};
 
 // tuned with dev_scripts/fishing/reel_sim.py (a player reacting 10-24 frames late)
@@ -280,46 +298,94 @@ static u32 GetBaitDifficulty(void)
     }
 }
 
+#define RECT(c, x, y, w, h) FillWindowPixelRect(win, PIXEL_FILL(c), x, y, w, h)
+
+// a rectangle with its corners cut, for the frame, the zone and the meter
+static void RoundRect(u8 win, u8 color, u32 x, u32 y, u32 w, u32 h)
+{
+    RECT(color, x + 1, y, w - 2, h);
+    RECT(color, x, y + 1, w, h - 2);
+}
+
+static void DrawMagikarp(u8 win, s32 x, s32 y, bool32 wiggle)
+{
+    s32 i, j;
+    for (j = 0; j < MAGIKARP_H; j++)
+    {
+        for (i = 0; i < MAGIKARP_W; i++)
+        {
+            u8 c = sMagikarpPixels[j][i];
+            // the tail (last 3 columns) flaps one pixel up and down
+            s32 dy = (wiggle && i >= MAGIKARP_W - 3) ? -1 : 0;
+            if (c)
+                RECT(c, x + i, y + j + dy, 1, 1);
+        }
+    }
+}
+
 static void ReelDraw(void)
 {
-    u8 w = sReel.windowId;
-    u32 zh = ReelZoneHeight();
-    u32 zy = sReel.zonePos / SUB, fy = sReel.fishPos / SUB;
-    u32 meter = (TRACK_H * sReel.progress) / PROGRESS_MAX;
+    u8 win = sReel.windowId;
+    s32 zh = ReelZoneHeight();
+    s32 zy = sReel.zonePos / SUB, fy = sReel.fishPos / SUB;
+    s32 meter = (TRACK_H * sReel.progress) / PROGRESS_MAX;
     bool32 inside = (fy + FISH_H > zy) && (fy < zy + zh);
+    u32 i, t = sReel.tick;
 
-    FillWindowPixelBuffer(w, PIXEL_FILL(C_WHITE));
-    // frames
-    FillWindowPixelRect(w, PIXEL_FILL(C_DARK), TRACK_X - 1, TRACK_Y - 1, TRACK_W + 2, TRACK_H + 2);
-    FillWindowPixelRect(w, PIXEL_FILL(C_DARK), METER_X - 1, TRACK_Y - 1, METER_W + 2, TRACK_H + 2);
-    // water and catch zone
-    FillWindowPixelRect(w, PIXEL_FILL(C_LBLUE), TRACK_X, TRACK_Y, TRACK_W, TRACK_H);
-    // the zone is green; it gets darker while the Pokémon is inside it
-    FillWindowPixelRect(w, PIXEL_FILL(inside ? C_GREEN : C_LGREEN), TRACK_X, TRACK_Y + zy, TRACK_W, zh);
-    FillWindowPixelRect(w, PIXEL_FILL(inside ? C_DARK : C_GREEN), TRACK_X, TRACK_Y + zy, TRACK_W, 1);
-    FillWindowPixelRect(w, PIXEL_FILL(inside ? C_DARK : C_GREEN), TRACK_X, TRACK_Y + zy + zh - 1, TRACK_W, 1);
-    // the hooked Pokémon: a small fish silhouette (body, tail and eye)
-    FillWindowPixelRect(w, PIXEL_FILL(C_ORANGE), TRACK_X + 5, TRACK_Y + fy + 1, 8, FISH_H - 2);
-    FillWindowPixelRect(w, PIXEL_FILL(C_ORANGE), TRACK_X + 6, TRACK_Y + fy, 6, FISH_H);
-    FillWindowPixelRect(w, PIXEL_FILL(C_RED), TRACK_X + 13, TRACK_Y + fy, 2, FISH_H);
-    FillWindowPixelRect(w, PIXEL_FILL(C_DARK), TRACK_X + 7, TRACK_Y + fy + 2, 1, 1);
-    // progress meter
-    FillWindowPixelRect(w, PIXEL_FILL(C_LIGHT), METER_X, TRACK_Y, METER_W, TRACK_H);
-    if (meter)
-        FillWindowPixelRect(w, PIXEL_FILL(sReel.progress > PROGRESS_MAX / 4 ? C_GREEN : C_RED),
-                            METER_X, TRACK_Y + TRACK_H - meter, METER_W, meter);
-    CopyWindowToVram(w, COPYWIN_GFX);
+    FillWindowPixelBuffer(win, PIXEL_FILL(C_CLEAR));
+    // wooden frame with a dark rim and lighter planks
+    RoundRect(win, C_OUTLINE, 0, 0, REEL_WIN_W * 8, REEL_WIN_H * 8);
+    RoundRect(win, C_WOOD_DARK, 1, 1, REEL_WIN_W * 8 - 2, REEL_WIN_H * 8 - 2);
+    RoundRect(win, C_WOOD, 2, 2, REEL_WIN_W * 8 - 4, REEL_WIN_H * 8 - 4);
+    for (i = 12; i < REEL_WIN_H * 8 - 4; i += 16)
+        RECT(C_WOOD_DARK, 2, i, REEL_WIN_W * 8 - 4, 1);
+    // water: three bands getting deeper, a wavy surface and a few rising bubbles
+    RECT(C_OUTLINE, TRACK_X - 1, TRACK_Y - 1, TRACK_W + 2, TRACK_H + 2);
+    RECT(C_WATER_1, TRACK_X, TRACK_Y, TRACK_W, TRACK_H / 3);
+    RECT(C_WATER_2, TRACK_X, TRACK_Y + TRACK_H / 3, TRACK_W, TRACK_H / 3);
+    RECT(C_WATER_3, TRACK_X, TRACK_Y + 2 * (TRACK_H / 3), TRACK_W, TRACK_H - 2 * (TRACK_H / 3));
+    for (i = 0; i < TRACK_W; i++)
+        if (((i + t / 8) % 6) < 3)
+            RECT(C_WHITE, TRACK_X + i, TRACK_Y, 1, 1);
+    for (i = 0; i < 3; i++)
+    {
+        u32 by = (TRACK_H - 1) - ((t / 2 + i * 31) % (TRACK_H - 2));
+        u32 bx = 3 + i * 7 + ((t / 16 + i) % 2);
+        RECT(C_WHITE, TRACK_X + bx, TRACK_Y + by, 1, 1);
+    }
+    // catch zone: rounded, with a light top edge; brighter while the Magikarp is inside
+    RoundRect(win, C_ZONE_DARK, TRACK_X, TRACK_Y + zy, TRACK_W, zh);
+    RoundRect(win, inside ? C_ZONE_LIGHT : C_ZONE, TRACK_X + 1, TRACK_Y + zy + 1, TRACK_W - 2, zh - 2);
+    RECT(C_WHITE, TRACK_X + 3, TRACK_Y + zy + 2, TRACK_W - 6, 1);
+    // Magikarp, centered on its hit box
+    DrawMagikarp(win, TRACK_X + (TRACK_W - MAGIKARP_W) / 2, TRACK_Y + fy + FISH_H / 2 - MAGIKARP_H / 2,
+                 (t / (inside ? 4 : 8)) % 2);
+    // meter: dark slot, filled from the bottom (green, red when almost empty), with ticks
+    RoundRect(win, C_OUTLINE, METER_X - 1, TRACK_Y - 1, METER_W + 2, TRACK_H + 2);
+    RECT(C_SLOT, METER_X, TRACK_Y, METER_W, TRACK_H);
+    if (meter > 0)
+    {
+        u8 c = sReel.progress > PROGRESS_MAX / 4 ? C_ZONE : C_LOW;
+        RECT(c, METER_X, TRACK_Y + TRACK_H - meter, METER_W, meter);
+        RECT(sReel.progress > PROGRESS_MAX / 4 ? C_ZONE_LIGHT : C_WHITE, METER_X + 1, TRACK_Y + TRACK_H - meter, 1, meter);
+    }
+    for (i = 1; i < 4; i++)
+        RECT(C_OUTLINE, METER_X + METER_W - 2, TRACK_Y + (TRACK_H * i) / 4, 2, 1);
+    CopyWindowToVram(win, COPYWIN_GFX);
+    sReel.tick++;
 }
+
+#undef RECT
 
 void ReelGame_Start(void)
 {
     struct WindowTemplate t = {
         .bg = 0,
-        .tilemapLeft = 23,
+        .tilemapLeft = 22,
         .tilemapTop = 2,
         .width = REEL_WIN_W,
         .height = REEL_WIN_H,
-        .paletteNum = 15,
+        .paletteNum = REEL_PAL,
         .baseBlock = 0x8,
     };
 
@@ -332,6 +398,8 @@ void ReelGame_Start(void)
     sReel.progress = PROGRESS_MAX * 35 / 100;
     sReel.frames = sReel.framesIn = 0;
     sReel.quality = 0;
+    sReel.tick = 0;
+    LoadPalette(sReelPalette, BG_PLTT_ID(REEL_PAL), PLTT_SIZE_4BPP);
     sReel.windowId = AddWindow(&t);
     PutWindowTilemap(sReel.windowId);
     ReelDraw();
@@ -349,7 +417,7 @@ static void ReelEnd(void)
 // Returns REEL_RUNNING, REEL_CAUGHT or REEL_ESCAPED.
 u32 ReelGame_Update(void)
 {
-    s32 zh = ReelZoneHeight(), maxZone = (TRACK_H - zh) * SUB, maxFish = (TRACK_H - FISH_H) * SUB;
+    s32 zh = ReelZoneHeight(), maxZone = (TRACK_H - zh) * SUB, maxFish = (TRACK_H - FISH_H - FISH_MARGIN * 2) * SUB;
     s32 fishSpeed = 6 + 3 * sReel.difficulty;
     s32 fy, zy;
 
@@ -374,7 +442,7 @@ u32 ReelGame_Update(void)
     // the Pokémon picks a new spot now and then, sometimes with a quick dart
     if (sReel.retarget == 0 || abs(sReel.fishTarget - sReel.fishPos) < fishSpeed)
     {
-        sReel.fishTarget = Random() % (maxFish + 1);
+        sReel.fishTarget = FISH_MARGIN * SUB + Random() % (maxFish + 1);
         sReel.retarget = 20 + Random() % (50 - 10 * sReel.difficulty);
     }
     sReel.retarget--;

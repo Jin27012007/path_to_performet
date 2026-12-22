@@ -34,14 +34,17 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
   ganchos em `src/fishing.c` (mordida) e `src/wild_encounter.c` (espécie). Os textos da pesca
   foram traduzidos.
 * **Minigame de puxada** (substitui o "aperte A na hora" do Emerald, em toda pesca): ao fisgar,
-  aparece uma barra vertical ao lado do jogador. O Pokémon (um peixinho laranja) sobe e desce
+  aparece uma barra vertical ao lado do jogador. Um Magikarp em pixel art sobe e desce
   com arrancadas; segurar **A** faz a zona verde subir e soltar faz ela descer. O medidor da
   direita enche com o Pokémon dentro da zona e esvazia fora dela: cheio = fisgado, vazio =
   "Ele escapou…". A dificuldade vem da isca (Comum fácil; Algas média; Picante e Brilhante
   difíceis: zona menor, Pokémon mais rápido, medidor esvazia mais rápido).
   A **qualidade** é a % do tempo com o Pokémon na zona: ≥80% "Puxada perfeita!" (Pokémon raros
   da isca com peso ×5), ≥65% "Boa puxada!" (×3), ≥50% (×2). Valores ajustados com
-  `dev_scripts/fishing/reel_sim.py`, que simula um jogador reagindo com atraso.
+  `dev_scripts/fishing/reel_sim.py`, que simula um jogador reagindo com atraso. Visual (moldura
+  de madeira, água em degradê com bolhas, zona arredondada, medidor com marcas e o Magikarp com
+  o rabo balançando) desenhado na janela com uma paleta própria no slot de BG 13; arte e paleta
+  em `dev_scripts/fishing/reel_art.py`.
 * **Peixeiro (Seu Tião)**, no píer em (43,54): compra só as espécies pescadas acima (preço
   base + ₽20 por nível; Feebas vale ₽1500), nunca o último Pokémon da equipe nem Ovos. O item
   segurado volta para a bolsa. As espécies de adoção não estão na lista, então o parceiro
