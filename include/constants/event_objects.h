@@ -418,6 +418,7 @@ enum
     OBJ_EVENT_GFX_CRUISE_SHIP_2,
     OBJ_EVENT_GFX_CRUISE_SHIP_3,
     OBJ_EVENT_GFX_LILYCOVE_FATHER,  // the protagonist's father (dev_scripts/father_sprite)
+    OBJ_EVENT_GFX_SINNOH_RIVAL,     // the season's first rival, from Sinnoh (dev_scripts/rival_sprite)
     // LILYCOVE_DECOR_BEGIN
     OBJ_EVENT_GFX_LC_BEACH_SET_BLUE,
     OBJ_EVENT_GFX_LC_BEACH_SET_RED,

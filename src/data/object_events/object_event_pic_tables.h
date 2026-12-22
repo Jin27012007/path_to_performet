@@ -672,6 +672,10 @@ static const struct SpriteFrameImage sPicTable_LilycoveFather[] = {
     overworld_ascending_frames(gObjectEventPic_LilycoveFather, 2, 4),
 };
 
+static const struct SpriteFrameImage sPicTable_SinnohRival[] = {
+    overworld_ascending_frames(gObjectEventPic_SinnohRival, 2, 4),
+};
+
 static const struct SpriteFrameImage sPicTable_CruiseShip3[] = {
     obj_frame_tiles(gObjectEventPic_CruiseShip3),
 };
