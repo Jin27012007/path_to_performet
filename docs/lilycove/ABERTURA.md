@@ -81,6 +81,7 @@ igual a `OBJ_EVENT_GFX_SPECIES()` mas sem o sufixo `u`, para o assembler dos eve
 ![Pokémon andando no cercado](cercado_adocao.gif)
 ![escolha do parceiro](adocao_escolha.png)
 ![esbarrão da rival de Sinnoh](rival_esbarrao.gif)
+![cena completa da rival de Sinnoh](rival_cena_completa.gif)
 ![sprite da rival de Sinnoh, ao lado de NPCs do Emerald](rival_sprite.png)
 
 ## A transmissão na TV (Novo Jogo)
