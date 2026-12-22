@@ -26,6 +26,7 @@ static bool32 Fishing_CheckForBite(struct Task *);
 static bool32 Fishing_GotBite(struct Task *);
 static bool32 Fishing_ChangeMinigame(struct Task *);
 static bool32 Fishing_WaitForA(struct Task *);
+static bool32 Fishing_ReelGame(struct Task *);
 static bool32 Fishing_APressNoMinigame(struct Task *);
 static bool32 Fishing_CheckMoreDots(struct Task *);
 static bool32 Fishing_MonOnHook(struct Task *);
@@ -66,6 +67,9 @@ static const u8 sText_OhABite[] = _("Opa! Fisgou!");
 static const u8 sText_PokemonOnHook[] = _("Tem um Pokémon no anzol!{PAUSE_UNTIL_PRESS}");
 static const u8 sText_NotEvenANibble[] = _("Nem uma beliscada…{PAUSE_UNTIL_PRESS}");
 static const u8 sText_ItGotAway[] = _("Ele escapou…{PAUSE_UNTIL_PRESS}");
+static const u8 sText_ReelHelp[] = _("Segure A para subir a barra verde\ne mantenha o Pokémon dentro dela!");
+static const u8 sText_PerfectCatch[] = _("Puxada perfeita! Tem um Pokémon\nno anzol!{PAUSE_UNTIL_PRESS}");
+static const u8 sText_GoodCatch[] = _("Boa puxada! Tem um Pokémon\nno anzol!{PAUSE_UNTIL_PRESS}");
 
 struct FriendshipHookChanceBoost
 {
@@ -106,6 +110,7 @@ enum
     FISHING_NO_MON,
     FISHING_PUT_ROD_AWAY,
     FISHING_END_NO_MON,
+    FISHING_REEL_GAME,
 };
 
 static bool32 (*const sFishingStateFuncs[])(struct Task *) =
@@ -128,6 +133,7 @@ static bool32 (*const sFishingStateFuncs[])(struct Task *) =
     [FISHING_NO_MON]                = Fishing_NoMon,
     [FISHING_PUT_ROD_AWAY]          = Fishing_PutRodAway,
     [FISHING_END_NO_MON]            = Fishing_EndNoMon,
+    [FISHING_REEL_GAME]             = Fishing_ReelGame,
 };
 
 #define tStep              data[0]
@@ -310,10 +316,43 @@ static bool32 Fishing_ChangeMinigame(struct Task *task)
         break;
     case GEN_3:
     default:
-        task->tStep = FISHING_WAIT_FOR_A;
+        // Path to Performer: the reel minigame replaces the A-press timing game
+        task->tStep = FISHING_REEL_GAME;
+        task->tFrameCounter = 0;
         break;
     }
     return TRUE;
+}
+
+// Reel minigame (src/fishing_trade.c). A short pause on "Opa! Fisgou!" first, so the
+// player is not caught off guard, then the help line and the track.
+static bool32 Fishing_ReelGame(struct Task *task)
+{
+    AlignFishingAnimationFrames();
+    if (task->tFrameCounter < 30)
+    {
+        task->tFrameCounter++;
+        return FALSE;
+    }
+    if (task->tFrameCounter == 30)
+    {
+        FillWindowPixelBuffer(0, PIXEL_FILL(1));
+        AddTextPrinterParameterized2(0, FONT_NORMAL, sText_ReelHelp, 0, 0, TEXT_COLOR_DARK_GRAY, TEXT_COLOR_WHITE, TEXT_COLOR_LIGHT_GRAY);
+        ReelGame_Start();
+        task->tFrameCounter++;
+        return FALSE;
+    }
+    RunTextPrinters();
+    switch (ReelGame_Update())
+    {
+    case REEL_CAUGHT:
+        task->tStep = FISHING_MON_ON_HOOK;
+        break;
+    case REEL_ESCAPED:
+        task->tStep = FISHING_GOT_AWAY;
+        break;
+    }
+    return FALSE;
 }
 
 // We have a bite. Now, wait for the player to press A, or the timer to expire.
@@ -373,7 +412,11 @@ static bool32 Fishing_MonOnHook(struct Task *task)
 {
     AlignFishingAnimationFrames();
     FillWindowPixelBuffer(0, PIXEL_FILL(1));
-    AddTextPrinterParameterized2(0, FONT_NORMAL, sText_PokemonOnHook, 1, 0, TEXT_COLOR_DARK_GRAY, TEXT_COLOR_WHITE, TEXT_COLOR_LIGHT_GRAY);
+    AddTextPrinterParameterized2(0, FONT_NORMAL,
+                                 ReelGame_GetQuality() >= REEL_QUALITY_PERFECT ? sText_PerfectCatch
+                               : ReelGame_GetQuality() >= REEL_QUALITY_GOOD ? sText_GoodCatch
+                               : sText_PokemonOnHook,
+                                 1, 0, TEXT_COLOR_DARK_GRAY, TEXT_COLOR_WHITE, TEXT_COLOR_LIGHT_GRAY);
     task->tStep = FISHING_START_ENCOUNTER;
     task->tFrameCounter = 0;
     return FALSE;
