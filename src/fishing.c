@@ -1,4 +1,5 @@
 #include "global.h"
+#include "fishing_trade.h"
 #include "main.h"
 #include "event_object_movement.h"
 #include "fieldmap.h"
@@ -61,10 +62,10 @@ static u32 CalculateFishingTimeOfDayBoost(void);
     #define FISHING_SUPER_ROD_ODDS 50
 #endif
 
-static const u8 sText_OhABite[] = _("Oh! A bite!");
-static const u8 sText_PokemonOnHook[] = _("A POKéMON's on the hook!{PAUSE_UNTIL_PRESS}");
-static const u8 sText_NotEvenANibble[] = _("Not even a nibble…{PAUSE_UNTIL_PRESS}");
-static const u8 sText_ItGotAway[] = _("It got away…{PAUSE_UNTIL_PRESS}");
+static const u8 sText_OhABite[] = _("Opa! Fisgou!");
+static const u8 sText_PokemonOnHook[] = _("Tem um Pokémon no anzol!{PAUSE_UNTIL_PRESS}");
+static const u8 sText_NotEvenANibble[] = _("Nem uma beliscada…{PAUSE_UNTIL_PRESS}");
+static const u8 sText_ItGotAway[] = _("Ele escapou…{PAUSE_UNTIL_PRESS}");
 
 struct FriendshipHookChanceBoost
 {
@@ -259,6 +260,13 @@ static bool32 Fishing_CheckForBite(struct Task *task)
     AlignFishingAnimationFrames();
     task->tStep = FISHING_GOT_BITE;
     bite = FALSE;
+
+    // a bait on the hook always bites, even where the map has no fishing table
+    if (IsFishingBaitActive())
+    {
+        StartSpriteAnim(&gSprites[gPlayerAvatar.spriteId], GetFishingBiteDirectionAnimNum(GetPlayerFacingDirection()));
+        return TRUE;
+    }
 
     if (!DoesCurrentMapHaveFishingMons())
     {

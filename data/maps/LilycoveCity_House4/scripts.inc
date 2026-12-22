@@ -16,7 +16,13 @@ LilycoveCity_House4_OnTransition:
 	call_if_eq VAR_OPENING_STATE, OPENING_STATE_ROOM, LilycoveCity_House4_EventScript_LockExit
 	call_if_eq VAR_OPENING_STATE, OPENING_STATE_FATHER_LEFT, LilycoveCity_House4_EventScript_LockExit
 	call_if_eq VAR_OPENING_STATE, OPENING_STATE_NOTE, LilycoveCity_House4_EventScript_LockExit
+	call_if_eq VAR_OPENING_STATE, OPENING_STATE_RIVAL_MET, LilycoveCity_House4_EventScript_FatherAtTable
 	end
+
+LilycoveCity_House4_EventScript_FatherAtTable::
+	setobjectxyperm LOCALID_HOUSE4_FATHER, 8, 4
+	setobjectmovementtype LOCALID_HOUSE4_FATHER, MOVEMENT_TYPE_FACE_LEFT
+	return
 
 LilycoveCity_House4_EventScript_LockExit::
 	setvar VAR_TEMP_1, 1
@@ -25,6 +31,7 @@ LilycoveCity_House4_EventScript_LockExit::
 LilycoveCity_House4_OnFrame:
 	map_script_2 VAR_OPENING_STATE, OPENING_STATE_HOUSE, LilycoveCity_House4_EventScript_GiftsScene
 	map_script_2 VAR_OPENING_STATE, OPENING_STATE_FATHER_LEFT, LilycoveCity_House4_EventScript_EmptyLivingRoom
+	map_script_2 VAR_OPENING_STATE, OPENING_STATE_RIVAL_MET, LilycoveCity_House4_EventScript_ShowPartner
 	.2byte 0
 
 @ ----------------------------------------------------------------- Cena 7
@@ -136,13 +143,18 @@ LilycoveCity_House4_EventScript_Father::
 	lock
 	faceplayer
 	affinity_show AFFINITY_FATHER
+	goto_if_ge VAR_OPENING_STATE, OPENING_STATE_FREE, LilycoveCity_House4_EventScript_FatherLater
 	msgbox LilycoveCity_House4_Text_FatherRoomAtEnd, MSGBOX_DEFAULT
+LilycoveCity_House4_EventScript_FatherTalkEnd:
 	closemessage
 	affinity_hide
 	applymovement VAR_LAST_TALKED, Common_Movement_FaceOriginalDirection
 	waitmovement 0
 	release
 	end
+LilycoveCity_House4_EventScript_FatherLater:
+	msgbox LilycoveCity_House4_Text_FatherLater, MSGBOX_DEFAULT
+	goto LilycoveCity_House4_EventScript_FatherTalkEnd
 
 @ ----------------------------------------------------------------- Cena 9
 @ ON_FRAME: precisa mudar VAR_OPENING_STATE, senão rodaria a cada frame.
@@ -223,6 +235,239 @@ LilycoveCity_House4_Movement_PlayerToTable:
 	walk_up
 	face_right
 	step_end
+
+@ ----------------------------------------------------------------- Cena 13
+@ De volta do Safari (depois do esbarrão com a rival): o jogador mostra o parceiro ao pai,
+@ conversa com escolhas, e o pai apresenta a pesca para ganhar dinheiro.
+LilycoveCity_House4_EventScript_ShowPartner::
+	lockall
+	applymovement LOCALID_HOUSE4_FATHER, Common_Movement_ExclamationMark
+	waitmovement 0
+	msgbox LilycoveCity_House4_Text_FatherWelcomeBack, MSGBOX_DEFAULT
+	closemessage
+	getplayerxy VAR_TEMP_2, VAR_TEMP_3
+	call_if_eq VAR_TEMP_2, 2, LilycoveCity_House4_EventScript_PlayerStepRight
+	applymovement LOCALID_PLAYER, LilycoveCity_House4_Movement_PlayerToFather
+	waitmovement 0
+	affinity_show AFFINITY_FATHER
+	bufferspeciesname STR_VAR_1, VAR_ADOPTED_SPECIES
+	playmoncry VAR_ADOPTED_SPECIES, CRY_MODE_NORMAL
+	msgbox LilycoveCity_House4_Text_PlayerShowsPartner, MSGBOX_DEFAULT
+	waitmoncry
+	msgbox LilycoveCity_House4_Text_FatherSeesPartner, MSGBOX_DEFAULT
+	dynmultichoice 0, 7, TRUE, 3, 0, DYN_MULTICHOICE_CB_NONE, LilycoveCity_House4_Text_ChoicePartnerA, LilycoveCity_House4_Text_ChoicePartnerB, LilycoveCity_House4_Text_ChoicePartnerC
+	switch VAR_RESULT
+	case 0, LilycoveCity_House4_EventScript_PartnerA
+	case 1, LilycoveCity_House4_EventScript_PartnerB
+	goto LilycoveCity_House4_EventScript_PartnerC
+LilycoveCity_House4_EventScript_PartnerA:
+	affinity_add AFFINITY_FATHER, 2
+	msgbox LilycoveCity_House4_Text_FatherPartnerA, MSGBOX_DEFAULT
+	goto LilycoveCity_House4_EventScript_AskWay
+LilycoveCity_House4_EventScript_PartnerB:
+	msgbox LilycoveCity_House4_Text_FatherPartnerB, MSGBOX_DEFAULT
+	goto LilycoveCity_House4_EventScript_AskWay
+LilycoveCity_House4_EventScript_PartnerC:
+	affinity_add AFFINITY_FATHER, -1
+	msgbox LilycoveCity_House4_Text_FatherPartnerC, MSGBOX_DEFAULT
+
+LilycoveCity_House4_EventScript_AskWay:
+	msgbox LilycoveCity_House4_Text_FatherAsksWay, MSGBOX_DEFAULT
+	dynmultichoice 0, 7, TRUE, 2, 0, DYN_MULTICHOICE_CB_NONE, LilycoveCity_House4_Text_ChoiceWayA, LilycoveCity_House4_Text_ChoiceWayB
+	goto_if_eq VAR_RESULT, 0, LilycoveCity_House4_EventScript_WayA
+	msgbox LilycoveCity_House4_Text_FatherWayB, MSGBOX_DEFAULT
+	goto LilycoveCity_House4_EventScript_Fishing
+LilycoveCity_House4_EventScript_WayA:
+	affinity_add AFFINITY_FATHER, 1
+	msgbox LilycoveCity_House4_Text_FatherWayA, MSGBOX_DEFAULT
+
+LilycoveCity_House4_EventScript_Fishing:
+	msgbox LilycoveCity_House4_Text_FatherFishing, MSGBOX_DEFAULT
+	dynmultichoice 0, 7, TRUE, 3, 0, DYN_MULTICHOICE_CB_NONE, LilycoveCity_House4_Text_ChoiceFishA, LilycoveCity_House4_Text_ChoiceFishB, LilycoveCity_House4_Text_ChoiceFishC
+	switch VAR_RESULT
+	case 0, LilycoveCity_House4_EventScript_FishA
+	case 1, LilycoveCity_House4_EventScript_FishB
+	goto LilycoveCity_House4_EventScript_FishC
+LilycoveCity_House4_EventScript_FishA:
+	affinity_add AFFINITY_FATHER, 3
+	msgbox LilycoveCity_House4_Text_FatherFishA, MSGBOX_DEFAULT
+	goto LilycoveCity_House4_EventScript_GiveBait
+LilycoveCity_House4_EventScript_FishB:
+	affinity_add AFFINITY_FATHER, 1
+	msgbox LilycoveCity_House4_Text_FatherFishB, MSGBOX_DEFAULT
+	goto LilycoveCity_House4_EventScript_GiveBait
+LilycoveCity_House4_EventScript_FishC:
+	affinity_add AFFINITY_FATHER, -2
+	msgbox LilycoveCity_House4_Text_FatherFishC, MSGBOX_DEFAULT
+
+LilycoveCity_House4_EventScript_GiveBait:
+	msgbox LilycoveCity_House4_Text_FatherGivesBait, MSGBOX_DEFAULT
+	giveitem ITEM_BAIT_COMMON, 3
+	msgbox LilycoveCity_House4_Text_FatherBackToPier, MSGBOX_DEFAULT
+	closemessage
+	affinity_hide
+	applymovement LOCALID_HOUSE4_FATHER, LilycoveCity_House4_Movement_FatherLeaves
+	applymovement LOCALID_PLAYER, LilycoveCity_House4_Movement_PlayerWatchesFather
+	waitmovement LOCALID_HOUSE4_FATHER
+	playse SE_EXIT
+	removeobject LOCALID_HOUSE4_FATHER
+	setflag FLAG_HIDE_HOUSE4_FATHER
+	clearflag FLAG_HIDE_LILYCOVE_FATHER_PORT
+	setvar VAR_OPENING_STATE, OPENING_STATE_FISHING
+	playfanfare MUS_OBTAIN_ITEM
+	message LilycoveCity_House4_Text_ObjectiveFishing
+	waitfanfare
+	waitmessage
+	waitbuttonpress
+	closemessage
+	releaseall
+	end
+
+LilycoveCity_House4_EventScript_PlayerStepRight::
+	applymovement LOCALID_PLAYER, Common_Movement_WalkRight
+	waitmovement 0
+	return
+
+@ da porta (3,8) até a frente do pai, do outro lado da mesa (7,4)
+LilycoveCity_House4_Movement_PlayerToFather:
+	walk_right
+	walk_right
+	walk_right
+	walk_right
+	walk_up
+	walk_up
+	walk_up
+	walk_up
+	face_right
+	step_end
+
+LilycoveCity_House4_Movement_FatherLeaves:
+	walk_down
+	walk_left
+	walk_down
+	walk_down
+	walk_down
+	walk_left
+	walk_left
+	walk_left
+	walk_left
+	walk_down
+	step_end
+
+LilycoveCity_House4_Movement_PlayerWatchesFather:
+	delay_16
+	face_down
+	delay_16
+	delay_16
+	delay_16
+	delay_16
+	face_left
+	step_end
+
+LilycoveCity_House4_Text_FatherWelcomeBack:
+	.string "PAI: Ah, chegou! E aí, como foi\n"
+	.string "lá no Safari? Vem cá, vem.$"
+
+LilycoveCity_House4_Text_PlayerShowsPartner:
+	.string "{PLAYER} apresentou {STR_VAR_1}\n"
+	.string "ao pai.$"
+
+LilycoveCity_House4_Text_FatherSeesPartner:
+	.string "PAI: Então esse é o seu parceiro…\n"
+	.string "{STR_VAR_1}, é? Tem um olhar esperto.\p"
+	.string "E por que escolheu justo esse?$"
+
+LilycoveCity_House4_Text_ChoicePartnerA:
+	.string "Foi amor à primeira vista.$"
+LilycoveCity_House4_Text_ChoicePartnerB:
+	.string "Pensando nos concursos.$"
+LilycoveCity_House4_Text_ChoicePartnerC:
+	.string "Sei lá, foi o primeiro que vi.$"
+
+LilycoveCity_House4_Text_FatherPartnerA:
+	.string "PAI: Heh. Dá pra ver.\n"
+	.string "Não tira os olhos de você.$"
+
+LilycoveCity_House4_Text_FatherPartnerB:
+	.string "PAI: Sempre pensando no palco…\n"
+	.string "Tudo bem.\p"
+	.string "Só não esqueça que um parceiro\n"
+	.string "não é um troféu.$"
+
+LilycoveCity_House4_Text_FatherPartnerC:
+	.string "PAI: …Hm. Um parceiro merece mais\n"
+	.string "atenção do que isso.$"
+
+LilycoveCity_House4_Text_FatherAsksWay:
+	.string "PAI: E essa cara? Aconteceu alguma\n"
+	.string "coisa no caminho?$"
+
+LilycoveCity_House4_Text_ChoiceWayA:
+	.string "Uma garota esbarrou em mim.$"
+LilycoveCity_House4_Text_ChoiceWayB:
+	.string "Nada, não.$"
+
+LilycoveCity_House4_Text_FatherWayA:
+	.string "PAI: Turista do hotel, aposto.\n"
+	.string "Esse pessoal anda como se a cidade\l"
+	.string "fosse deles.\p"
+	.string "Não deixe ninguém te tirar do\n"
+	.string "sério, tá?$"
+
+LilycoveCity_House4_Text_FatherWayB:
+	.string "PAI: Se você diz…$"
+
+LilycoveCity_House4_Text_FatherFishing:
+	.string "PAI: Escuta. Concursos custam caro.\n"
+	.string "Inscrição, Poké Bolas, acessórios…\p"
+	.string "Eu não consigo bancar tudo sozinho.\p"
+	.string "Mas aquela Vara de Pesca não é\n"
+	.string "enfeite. Aqui em Lilycove muita\l"
+	.string "gente vive da pesca.\p"
+	.string "A barraquinha lá no alto do bairro\n"
+	.string "vende iscas. Cada isca atrai um tipo\l"
+	.string "diferente de Pokémon.\p"
+	.string "Os Pokémon que você pescar, o Seu\n"
+	.string "Tião compra lá no píer. Ele leva pros\l"
+	.string "viveiros da cooperativa.\p"
+	.string "Eu tô trabalhando no píer com o\n"
+	.string "pessoal dos barcos. Me mostra o que\l"
+	.string "você pescar, hein?$"
+
+LilycoveCity_House4_Text_ChoiceFishA:
+	.string "Vou pescar junto com você!$"
+LilycoveCity_House4_Text_ChoiceFishB:
+	.string "Vou juntar dinheiro pros concursos.$"
+LilycoveCity_House4_Text_ChoiceFishC:
+	.string "Pesca? Que tédio…$"
+
+LilycoveCity_House4_Text_FatherFishA:
+	.string "PAI: …É? Heh.\n"
+	.string "Vou gostar disso.$"
+
+LilycoveCity_House4_Text_FatherFishB:
+	.string "PAI: Pelo menos é um jeito honesto\n"
+	.string "de conseguir.$"
+
+LilycoveCity_House4_Text_FatherFishC:
+	.string "PAI: Tédio é ficar sem dinheiro pra\n"
+	.string "inscrição.$"
+
+LilycoveCity_House4_Text_FatherGivesBait:
+	.string "PAI: Toma, pra começar.$"
+
+LilycoveCity_House4_Text_FatherBackToPier:
+	.string "PAI: É só usar a isca pela bolsa\n"
+	.string "pra prender no anzol.\p"
+	.string "Bom, vou voltar pro píer.\n"
+	.string "Te vejo lá.$"
+
+LilycoveCity_House4_Text_ObjectiveFishing:
+	.string "OBJETIVO: Pesque um Pokémon e\n"
+	.string "venda para o Seu Tião, no píer.$"
+
+LilycoveCity_House4_Text_FatherLater:
+	.string "PAI: Vai lá, aproveita o dia.$"
 
 @ ----------------------------------------------------------------- textos
 LilycoveCity_House4_Text_FatherPutsObjects:

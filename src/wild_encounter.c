@@ -1,4 +1,5 @@
 #include "global.h"
+#include "fishing_trade.h"
 #include "battle_setup.h"
 #include "battle_pike.h"
 #include "battle_pyramid.h"
@@ -956,7 +957,11 @@ void FishingWildEncounter(u8 rod)
 
     gIsFishingEncounter = TRUE;
     GetXYCoordsOneStepInFrontOfPlayer(&x, &y);
-    if (CheckFeebasAtCoords(x, y) == TRUE)
+    if (TryCreateBaitFishingMon())
+    {
+        species = GetMonData(&gEnemyParty[0], MON_DATA_SPECIES);
+    }
+    else if (CheckFeebasAtCoords(x, y) == TRUE)
     {
         u8 level = ChooseWildMonLevel(&gWildFeebas, 0, WILD_AREA_FISHING);
 

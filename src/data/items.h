@@ -16114,6 +16114,70 @@ const struct ItemInfo gItemsInfo[] =
         .iconPic = gItemIcon_SSTicket,
         .iconPalette = gItemIconPalette_SSTicket,
     },
+
+    [ITEM_BAIT_COMMON] =
+    {
+        .name = ITEM_NAME("Isca Comum"),
+        .pluralName = ITEM_PLURAL_NAME("Iscas Comuns"),
+        .price = 100,
+        .description = COMPOUND_STRING(
+            "Isca simples. Atrai\n"
+            "Magikarp e outros\n"
+            "Pokémon de água."),
+        .pocket = POCKET_ITEMS,
+        .type = ITEM_USE_BAG_MENU,
+        .fieldUseFunc = ItemUseOutOfBattle_Bait,
+        .iconPic = gItemIcon_BigRoot,
+        .iconPalette = gItemIconPalette_BigRoot,
+    },
+
+    [ITEM_BAIT_SEAWEED] =
+    {
+        .name = ITEM_NAME("Isca de Algas"),
+        .pluralName = ITEM_PLURAL_NAME("Iscas de Algas"),
+        .price = 200,
+        .description = COMPOUND_STRING(
+            "Isca de algas.\n"
+            "Atrai Lotad e\n"
+            "Pokémon de plantas."),
+        .pocket = POCKET_ITEMS,
+        .type = ITEM_USE_BAG_MENU,
+        .fieldUseFunc = ItemUseOutOfBattle_Bait,
+        .iconPic = gItemIcon_MiracleSeed,
+        .iconPalette = gItemIconPalette_MiracleSeed,
+    },
+
+    [ITEM_BAIT_SHINY] =
+    {
+        .name = ITEM_NAME("Isca Brilhante"),
+        .pluralName = ITEM_PLURAL_NAME("Iscas Brilhantes"),
+        .price = 400,
+        .description = COMPOUND_STRING(
+            "Isca que brilha.\n"
+            "Atrai Luvdisc e\n"
+            "Pokémon bonitos."),
+        .pocket = POCKET_ITEMS,
+        .type = ITEM_USE_BAG_MENU,
+        .fieldUseFunc = ItemUseOutOfBattle_Bait,
+        .iconPic = gItemIcon_Pearl,
+        .iconPalette = gItemIconPalette_Pearl,
+    },
+
+    [ITEM_BAIT_SPICY] =
+    {
+        .name = ITEM_NAME("Isca Picante"),
+        .pluralName = ITEM_PLURAL_NAME("Iscas Picantes"),
+        .price = 300,
+        .description = COMPOUND_STRING(
+            "Isca ardida. Atrai\n"
+            "Corphish e outros\n"
+            "Pokémon fortes."),
+        .pocket = POCKET_ITEMS,
+        .type = ITEM_USE_BAG_MENU,
+        .fieldUseFunc = ItemUseOutOfBattle_Bait,
+        .iconPic = gItemIcon_TamatoBerry,
+        .iconPalette = gItemIconPalette_TamatoBerry,
+    },
 };
 
 #undef ITEM_NAME

@@ -19,6 +19,7 @@
 #define OPENING_STATE_ADOPTION_PEN 14 // briefed by the caretaker: choose a partner in the pen
 #define OPENING_STATE_ADOPTED     15 // first Pokémon adopted: free to walk home
 #define OPENING_STATE_RIVAL_MET   16 // bumped into the Sinnoh rival near the residential district
+#define OPENING_STATE_FISHING     17 // showed the partner to father at home; fishing trade introduced
 
 // Partner Pokémon walking in the adoption pen (overworld sprites of the species).
 // Same as OBJ_EVENT_GFX_SPECIES(), spelled without the 'u' suffix so the assembler takes it.

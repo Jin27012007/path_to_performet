@@ -905,6 +905,7 @@ LilycoveCity_EventScript_ArriveHome:
 
 @ Fala com o pai no porto (só se a cena for interrompida de algum modo)
 LilycoveCity_EventScript_FatherPort::
+	goto_if_ge VAR_OPENING_STATE, OPENING_STATE_FISHING, LilycoveCity_EventScript_FatherPier
 	msgbox LilycoveCity_Text_FatherLetsGoHome, MSGBOX_NPC
 	end
 
@@ -1227,6 +1228,8 @@ LilycoveCity_EventScript_RivalBump::
 	msgbox LilycoveCity_Text_PlayerAfterRival, MSGBOX_DEFAULT
 	closemessage
 	setvar VAR_OPENING_STATE, OPENING_STATE_RIVAL_MET
+	setflag FLAG_HIDE_LILYCOVE_FATHER_BEACH
+	clearflag FLAG_HIDE_HOUSE4_FATHER
 	releaseall
 	end
 
@@ -1430,3 +1433,161 @@ LilycoveCity_Text_PlayerAfterRival:
 
 LilycoveCity_Text_RivalNoTime:
 	.string "???: Agora não! Estou atrasada!$"
+
+@ =============================================================================
+@ Pesca para ganhar dinheiro (depois da Cena 13, em casa)
+@ * Barraquinha do bairro: vendedora de iscas (cada isca atrai um tipo de Pokémon).
+@ * Píer: o peixeiro compra os Pokémon pescados (src/fishing_trade.c); o pai trabalha
+@   ali do lado e comenta cada venda. Espécie vendida pela primeira vez: afinidade +2.
+@ =============================================================================
+LilycoveCity_EventScript_BaitVendor::
+	lock
+	faceplayer
+	msgbox LilycoveCity_Text_BaitVendorHello, MSGBOX_DEFAULT
+	pokemart LilycoveCity_Pokemart_Baits
+	msgbox LilycoveCity_Text_BaitVendorBye, MSGBOX_DEFAULT
+	release
+	end
+
+	.align 2
+LilycoveCity_Pokemart_Baits:
+	.2byte ITEM_BAIT_COMMON
+	.2byte ITEM_BAIT_SEAWEED
+	.2byte ITEM_BAIT_SPICY
+	.2byte ITEM_BAIT_SHINY
+	pokemartlistend
+
+LilycoveCity_EventScript_Fishmonger::
+	lock
+	faceplayer
+	msgbox LilycoveCity_Text_FishmongerHello, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LilycoveCity_EventScript_FishmongerNo
+	msgbox LilycoveCity_Text_FishmongerWhich, MSGBOX_DEFAULT
+	special ChoosePartyMon
+	waitstate
+	goto_if_ge VAR_0x8004, PARTY_SIZE, LilycoveCity_EventScript_FishmongerNo
+	special FishmongerAppraise
+	switch VAR_RESULT
+	case 1, LilycoveCity_EventScript_FishmongerNotFish
+	case 2, LilycoveCity_EventScript_FishmongerLastMon
+	case 3, LilycoveCity_EventScript_FishmongerEgg
+	showmoneybox 0, 0
+	msgbox LilycoveCity_Text_FishmongerOffer, MSGBOX_YESNO
+	goto_if_eq VAR_RESULT, NO, LilycoveCity_EventScript_FishmongerNoMoney
+	special FishmongerSell
+	copyvar VAR_0x8005, VAR_RESULT
+	playse SE_SHOP
+	updatemoneybox
+	msgbox LilycoveCity_Text_FishmongerThanks, MSGBOX_DEFAULT
+	hidemoneybox
+	goto_if_lt VAR_OPENING_STATE, OPENING_STATE_FISHING, LilycoveCity_EventScript_FishmongerEnd
+	@ o pai, trabalhando ali do lado, comenta a venda
+	closemessage
+	applymovement LOCALID_LILYCOVE_FATHER, Common_Movement_FacePlayer
+	waitmovement 0
+	affinity_show AFFINITY_FATHER
+	goto_if_eq VAR_0x8005, FALSE, LilycoveCity_EventScript_FatherSaleAgain
+	msgbox LilycoveCity_Text_FatherSaleNew, MSGBOX_DEFAULT
+	affinity_add AFFINITY_FATHER, 2
+	goto LilycoveCity_EventScript_FatherSaleEnd
+LilycoveCity_EventScript_FatherSaleAgain:
+	msgbox LilycoveCity_Text_FatherSaleAgain, MSGBOX_DEFAULT
+LilycoveCity_EventScript_FatherSaleEnd:
+	closemessage
+	affinity_hide
+	applymovement LOCALID_LILYCOVE_FATHER, Common_Movement_FaceLeft
+	waitmovement 0
+	release
+	end
+LilycoveCity_EventScript_FishmongerNoMoney:
+	hidemoneybox
+LilycoveCity_EventScript_FishmongerNo:
+	msgbox LilycoveCity_Text_FishmongerComeBack, MSGBOX_DEFAULT
+LilycoveCity_EventScript_FishmongerEnd:
+	release
+	end
+LilycoveCity_EventScript_FishmongerNotFish:
+	msgbox LilycoveCity_Text_FishmongerNotFish, MSGBOX_DEFAULT
+	release
+	end
+LilycoveCity_EventScript_FishmongerLastMon:
+	msgbox LilycoveCity_Text_FishmongerLastMon, MSGBOX_DEFAULT
+	release
+	end
+LilycoveCity_EventScript_FishmongerEgg:
+	msgbox LilycoveCity_Text_FishmongerEgg, MSGBOX_DEFAULT
+	release
+	end
+
+LilycoveCity_EventScript_FatherPier::
+	lock
+	faceplayer
+	affinity_show AFFINITY_FATHER
+	msgbox LilycoveCity_Text_FatherPier, MSGBOX_DEFAULT
+	closemessage
+	affinity_hide
+	applymovement VAR_LAST_TALKED, Common_Movement_FaceOriginalDirection
+	waitmovement 0
+	release
+	end
+
+LilycoveCity_Text_BaitVendorHello:
+	.string "VENDEDORA: Iscas fresquinhas!\n"
+	.string "Cada uma atrai um tipo de Pokémon.\p"
+	.string "Use a isca pela bolsa para prender\n"
+	.string "no anzol, depois é só pescar!$"
+
+LilycoveCity_Text_BaitVendorBye:
+	.string "VENDEDORA: Boa pescaria!$"
+
+LilycoveCity_Text_FishmongerHello:
+	.string "SEU TIÃO: Opa! Eu compro Pokémon\n"
+	.string "pescados para os viveiros da\l"
+	.string "cooperativa. Lá eles são bem\l"
+	.string "cuidados, pode confiar.\p"
+	.string "Tem algum para mim?$"
+
+LilycoveCity_Text_FishmongerWhich:
+	.string "SEU TIÃO: Qual deles?$"
+
+LilycoveCity_Text_FishmongerOffer:
+	.string "SEU TIÃO: Um {STR_VAR_3}! Pago\n"
+	.string "¥{STR_VAR_2} por ele. Fechado?$"
+
+LilycoveCity_Text_FishmongerThanks:
+	.string "SEU TIÃO: Negócio fechado!\n"
+	.string "Ele vai ficar bem lá no viveiro.$"
+
+LilycoveCity_Text_FishmongerComeBack:
+	.string "SEU TIÃO: Tudo bem. Volte quando\n"
+	.string "tiver pescado alguma coisa!$"
+
+LilycoveCity_Text_FishmongerNotFish:
+	.string "SEU TIÃO: {STR_VAR_3}? Esse aí não é\n"
+	.string "Pokémon de pesca, não.\p"
+	.string "Eu só compro o que vem do anzol.$"
+
+LilycoveCity_Text_FishmongerLastMon:
+	.string "SEU TIÃO: E você vai andar por aí\n"
+	.string "sem nenhum Pokémon? Nada disso!$"
+
+LilycoveCity_Text_FishmongerEgg:
+	.string "SEU TIÃO: Um Ovo? Isso eu não\n"
+	.string "compro, não.$"
+
+LilycoveCity_Text_FatherSaleNew:
+	.string "PAI: Um {STR_VAR_3}? Esse eu nunca\n"
+	.string "tinha visto você pescar.\p"
+	.string "…Você leva jeito, sabia?$"
+
+LilycoveCity_Text_FatherSaleAgain:
+	.string "PAI: Mais um {STR_VAR_3}, é?\n"
+	.string "Tente outra isca, pra variar.$"
+
+LilycoveCity_Text_FatherPier:
+	.string "PAI: Pescou alguma coisa?\n"
+	.string "O Seu Tião paga bem.\p"
+	.string "A Isca Comum atrai Magikarp, a de\n"
+	.string "Algas pega Lotad, a Picante atrai os\l"
+	.string "mais bravos e a Brilhante, os mais\l"
+	.string "bonitos.$"

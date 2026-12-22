@@ -1054,6 +1054,10 @@ enum __attribute__((packed)) Item
 
     // Lilycove contest hack
     ITEM_ADOPTION_TICKET = 874,
+    ITEM_BAIT_COMMON = 875,
+    ITEM_BAIT_SEAWEED = 876,
+    ITEM_BAIT_SHINY = 877,
+    ITEM_BAIT_SPICY = 878,
 
     ITEMS_COUNT,
     ITEM_FIELD_ARROW = ITEMS_COUNT,

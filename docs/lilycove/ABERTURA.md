@@ -16,6 +16,35 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 10 · Recepção do Safari | `Route121_SafariZoneEntrance/scripts.inc` | Ao entrar, a recepcionista chama o jogador ao balcão, pede o **Ticket de Adoção** ("comprado como presente de aniversário… feliz aniversário!") e explica o cercado. Antes de adotar, o atendente do balcão do jogo do Safari deixa passar e leva o jogador pela porta da esquerda até o cercado. |
 | 11 · Cercado de Adoção | `data/maps/SafariZone_AdoptionPen`, mapa em `dev_scripts/adoption_pen/build_pen.py` | Clareira logo atrás do prédio do Safari, com um cercado de pedra (a cerca dos jardins da Rota 117). O jogador sai pela porta dos fundos da própria recepção, com a mesma fachada que o Emerald usa no Safari Sul. Seis Pokémon de concurso **andam soltos em overworld** (sprite da própria espécie): Skitty (FOFURA), Ralts (INTELIGÊNCIA), Azurill (BELEZA), Zigzagoon (versátil), Spinda (ESTILO) e Shroomish (FORÇA). Conversar mostra o jeito de cada um, a foto e "Escolher … como parceiro?". Ao confirmar: Pokémon nível 5, fanfarra, Poké Bola, apelido opcional; o ticket é gasto. A porta do prédio só libera depois da adoção e leva de volta à recepção. |
 | 12 · A rival de Sinnoh | `LilycoveCity/scripts.inc` (`RivalBump`) | Voltando para casa depois da adoção, perto do bairro, a patricinha de Sinnoh (hospedada no Hotel Cove Lily) vem correndo pela rua gritando "Sai da frente!", esbarra no jogador, que é empurrado para o lado, comenta o Pokémon adotado, se apresenta como a primeira rival da temporada e some pela avenida. Gatilhos: a rua acima da Loja de Departamentos em x 21 (linhas 21–24, vindo da Rota 121, longe das torres do Centro de Concursos que tapavam a visão) e a frente da Casa 4 (41,19), para quem chegar por outro caminho. Usa o slot do rival original do Emerald (objeto 17, escondido por `FLAG_HIDE_LILYCOVE_CITY_RIVAL`) com um sprite original, `OBJ_EVENT_GFX_SINNOH_RIVAL` (cabelo platinado com laço vermelho e vestido vermelho de barra branca, pintado sobre as poses chibi da Beauty por `dev_scripts/rival_sprite/build_rival.py`, na paleta NPC_3 que o bairro já carrega). O Rich Boy da rua fica parado em (31,22) e o Man 2 em (24,19), para não bloquearem a corrida dela. |
+| 13 · O parceiro e a pesca | `LilycoveCity_House4/scripts.inc` (`ShowPartner`) | Depois do esbarrão, o pai volta para casa e espera à mesa. O jogador mostra o Pokémon adotado (grito e nome da espécie) e conversa com três escolhas: por que escolheu o parceiro (+2 / 0 / −1), o que aconteceu no caminho (+1 / 0) e o que acha da pesca (+3 / +1 / −2). O pai explica que concursos custam caro e apresenta a pesca para ganhar dinheiro: a barraquinha do bairro vende iscas, cada isca atrai um tipo de Pokémon, e o Seu Tião compra os Pokémon pescados no píer. Dá 3 Iscas Comuns, sai para o píer e aparece o **OBJETIVO**. |
+
+## Pesca para ganhar dinheiro
+* **Iscas** (`ITEM_BAIT_*`, bolso de Itens), vendidas na barraquinha do topo do bairro (vendedora em (48,5)):
+
+  | Isca | Preço | Pokémon (nível 5–12) |
+  |---|---|---|
+  | Isca Comum | ₽100 | Magikarp, Tentacool, Goldeen |
+  | Isca de Algas | ₽200 | Lotad, Wingull, Surskit |
+  | Isca Picante | ₽300 | Corphish, Barboach, Carvanha |
+  | Isca Brilhante | ₽400 | Luvdisc, Horsea, Feebas (raro) |
+
+  Usar a isca pela bolsa prende no anzol (`VAR_FISHING_BAIT`). Com isca, a vara sempre fisga
+  (até em mapas sem tabela de pesca), o Pokémon vem da tabela da isca e uma isca é gasta por
+  encontro. É uma batalha selvagem normal: dá para capturar. Código em `src/fishing_trade.c`;
+  ganchos em `src/fishing.c` (mordida) e `src/wild_encounter.c` (espécie). Os textos da pesca
+  foram traduzidos.
+* **Peixeiro (Seu Tião)**, no píer em (43,54): compra só as espécies pescadas acima (preço
+  base + ₽20 por nível; Feebas vale ₽1500), nunca o último Pokémon da equipe nem Ovos. O item
+  segurado volta para a bolsa. As espécies de adoção não estão na lista, então o parceiro
+  nunca pode ser vendido.
+* **Pai no píer** em (45,55): comenta cada venda. A primeira venda de cada espécie dá
+  afinidade +2 (`VAR_FISH_SOLD_MASK`, um bit por espécie); repetir a espécie só rende uma
+  dica para trocar de isca.
+* A vendedora e o Seu Tião usam dois slots dos recrutas da Equipe Aqua de Lilycove (o mapa
+  está no limite de 64 objetos), que nesta história nunca aparecem.
+
+![pesca e venda no píer](pesca_venda.png)
+![o pai conhece o parceiro e apresenta a pesca](pai_parceiro_pesca.gif)
 
 **Ordem adotada:** Título → Transmissão na TV → Registro → Cabine → Desembarque no porto → … →
 Rota 121 → Recepção do Safari → Cercado de Adoção. O protagonista só
@@ -48,6 +77,8 @@ scripts, Pokémon artistas do Centro de Concursos e as flags `0x2D`/`0x2E` (de v
 | FLAG_BAGS_STORED | `FLAG_BAGS_STORED` (0x23) |
 | FLAG_FATHER_LEFT_FOR_WORK | `FLAG_FATHER_LEFT_FOR_WORK` (0x24) |
 | FLAG_ADOPTION_TICKET_USED | `FLAG_ADOPTION_TICKET_USED` (0x25) |
+| VAR_FISHING_BAIT | `VAR_FISHING_BAIT` (0x4091): isca presa no anzol |
+| VAR_FISH_SOLD_MASK | `VAR_FISH_SOLD_MASK` (0x409B): espécies já vendidas ao peixeiro |
 | VAR_ADOPTED_SPECIES | `VAR_ADOPTED_SPECIES` (0x408B): espécie escolhida no cercado |
 | FLAG_FIRST_ADOPTION_COMPLETE | `FLAG_FIRST_ADOPTION_COMPLETE` (0x26) |
 | Pokémon que saíram do cercado | `FLAG_HIDE_ADOPT_SKITTY` … `FLAG_HIDE_ADOPT_SPINDA` (0x31–0x36) |
@@ -72,7 +103,7 @@ Veja `dev_scripts/headless/README.md`.
 
 Estados novos de `VAR_OPENING_STATE`: `OPENING_STATE_SAFARI_TICKET` (13, ticket mostrado),
 `OPENING_STATE_ADOPTION_PEN` (14, a cuidadora já explicou), `OPENING_STATE_ADOPTED` (15) e
-`OPENING_STATE_RIVAL_MET` (16, esbarrou na rival de Sinnoh).
+`OPENING_STATE_RIVAL_MET` (16, esbarrou na rival de Sinnoh) e `OPENING_STATE_FISHING` (17, mostrou o parceiro ao pai e conheceu a pesca).
 Os Pokémon do cercado usam `OBJ_EVENT_GFX_ADOPT(SPECIES_…)` (`include/constants/lilycove_opening.h`),
 igual a `OBJ_EVENT_GFX_SPECIES()` mas sem o sufixo `u`, para o assembler dos eventos de mapa aceitar.
 
