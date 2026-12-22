@@ -18,15 +18,41 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 12 · A rival de Sinnoh | `LilycoveCity/scripts.inc` (`RivalBump`) | Voltando para casa depois da adoção, perto do bairro, a patricinha de Sinnoh (hospedada no Hotel Cove Lily) vem correndo pela rua gritando "Sai da frente!", esbarra no jogador, que é empurrado para o lado, comenta o Pokémon adotado, se apresenta como a primeira rival da temporada e some pela avenida. Gatilhos: a rua acima da Loja de Departamentos em x 21 (linhas 21–24, vindo da Rota 121, longe das torres do Centro de Concursos que tapavam a visão) e a frente da Casa 4 (41,19), para quem chegar por outro caminho. Usa o slot do rival original do Emerald (objeto 17, escondido por `FLAG_HIDE_LILYCOVE_CITY_RIVAL`) com um sprite original, `OBJ_EVENT_GFX_SINNOH_RIVAL` (cabelo platinado com laço vermelho e vestido vermelho de barra branca, pintado sobre as poses chibi da Beauty por `dev_scripts/rival_sprite/build_rival.py`, na paleta NPC_3 que o bairro já carrega). O Rich Boy da rua fica parado em (31,22) e o Man 2 em (24,19), para não bloquearem a corrida dela. |
 | 13 · O parceiro e a pesca | `LilycoveCity_House4/scripts.inc` (`ShowPartner`) | Depois do esbarrão, o pai volta para casa e espera à mesa. O jogador mostra o Pokémon adotado (grito e nome da espécie) e conversa com três escolhas: por que escolheu o parceiro (+2 / 0 / −1), o que aconteceu no caminho (+1 / 0) e o que acha da pesca (+3 / +1 / −2). O pai explica que concursos custam caro e apresenta a pesca para ganhar dinheiro: a barraquinha do bairro vende iscas, cada isca atrai um tipo de Pokémon, e o Seu Tião compra os Pokémon pescados no píer. Dá 3 Iscas Comuns, sai para o píer e aparece o **OBJETIVO**. |
 
+## Ciclo de dia e noite
+* **Relógio interno** (`OW_USE_FAKE_RTC` + `OW_ALTERED_TIME_RATIO = GEN_8_PLA` em
+  `include/config/overworld.h`): o tempo do jogo corre 60× mais rápido, então **1 minuto real
+  = 1 hora no jogo** e um dia inteiro dura 24 minutos. Não depende do relógio do cartucho. O
+  jogo novo começa às 8h (`NEW_GAME_START_HOUR` em `src/overworld.c`). O relógio só anda com
+  o jogo rodando e é salvo no save.
+* **Períodos** (horários da geração 8): Manhã 6h–10h, Dia 10h–19h, Entardecer 19h–20h,
+  Noite 20h–6h. A cidade vai escurecendo aos poucos com a tinta noturna da expansão
+  (`OW_ENABLE_DNS`).
+* **Relógio no menu**: ao abrir o START aparece uma janelinha no canto com a hora e o
+  período ("22:05 / Noite").
+* **Luzes da cidade à noite** (entardecer e noite): as janelas das casas, da Loja de
+  Departamentos e do museu acendem em tons quentes, e os postes ganham um halo de luz. São
+  sprites imunes à tinta noturna, criados pelo código a partir de uma lista por mapa
+  (`src/data/field_effects/map_lights.h`), sem gastar os 64 objetos do mapa.
+  `dev_scripts/daynight/build_lights.py` gera a lista, as formas do vidro e a paleta: ele
+  desenha a cidade a partir do tileset, pega o vidro de um exemplo de cada tipo de janela e
+  procura todas as janelas iguais no mapa.
+* A pesca muda com o horário (abaixo).
+
+![do fim da tarde à noite em Lilycove](dia_noite.gif)
+![luzes da cidade à noite e o relógio no menu](noite_luzes.png)
+
 ## Pesca para ganhar dinheiro
 * **Iscas** (`ITEM_BAIT_*`, bolso de Itens), vendidas na barraquinha do topo do bairro (vendedora em (48,5)):
 
-  | Isca | Preço | Pokémon (nível 5–12) |
-  |---|---|---|
-  | Isca Comum | ₽100 | Magikarp, Tentacool, Goldeen |
-  | Isca de Algas | ₽200 | Lotad, Wingull, Surskit |
-  | Isca Picante | ₽300 | Corphish, Barboach, Carvanha |
-  | Isca Brilhante | ₽400 | Luvdisc, Horsea, Feebas (raro) |
+  | Isca | Preço | Dia (manhã e dia) | Noite (entardecer e noite) |
+  |---|---|---|---|
+  | Isca Comum | ₽100 | Magikarp, Tentacool, Goldeen | Magikarp, Tentacool, **Chinchou** |
+  | Isca de Algas | ₽200 | Lotad, Wingull, Surskit | Lotad, Surskit, **Psyduck** |
+  | Isca Picante | ₽300 | Corphish, Barboach, Carvanha | Carvanha (comum), Barboach, **Qwilfish** |
+  | Isca Brilhante | ₽400 | Luvdisc, Horsea, Feebas (raro) | Luvdisc, **Staryu**, Feebas (raro) |
+
+  Nível 5–12. Em negrito, os que só mordem à noite; Wingull, Horsea, Corphish e Goldeen só
+  de dia. O primeiro de cada lista é o comum; os outros são os "raros" que o minigame favorece.
 
   Usar a isca pela bolsa prende no anzol (`VAR_FISHING_BAIT`). Com isca, a vara sempre fisga
   (até em mapas sem tabela de pesca), o Pokémon vem da tabela da isca e uma isca é gasta por
@@ -46,7 +72,7 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
   o rabo balançando) desenhado na janela com uma paleta própria no slot de BG 13; arte e paleta
   em `dev_scripts/fishing/reel_art.py`.
 * **Peixeiro (Seu Tião)**, no píer em (43,54): compra só as espécies pescadas acima (preço
-  base + ₽20 por nível; Feebas vale ₽1500), nunca o último Pokémon da equipe nem Ovos. O item
+  base + ₽20 por nível; Feebas vale ₽1500; os noturnos valem ₽450–650), nunca o último Pokémon da equipe nem Ovos. O item
   segurado volta para a bolsa. As espécies de adoção não estão na lista, então o parceiro
   nunca pode ser vendido.
 * **Pai no píer** em (45,55): comenta cada venda. A primeira venda de cada espécie dá
@@ -55,6 +81,7 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 * A vendedora e o Seu Tião usam dois slots dos recrutas da Equipe Aqua de Lilycove (o mapa
   está no limite de 64 objetos), que nesta história nunca aparecem.
 
+![mesma isca de dia e de noite](pesca_dia_noite.png)
 ![minigame de puxada](pesca_minigame.gif)
 ![pesca e venda no píer](pesca_venda.png)
 ![o pai conhece o parceiro e apresenta a pesca](pai_parceiro_pesca.gif)

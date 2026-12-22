@@ -496,6 +496,8 @@ const u8 gInitialMovementTypeFacingDirections[NUM_MOVEMENT_TYPES] = {
 #include "data/object_events/lilycove_decor.h"
 #include "data/object_events/object_event_graphics_info_followers.h"
 
+extern const u16 gObjectEventPaletteWindowLight[];
+
 static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPal_Npc1,                  OBJ_EVENT_PAL_TAG_NPC_1},
     {gObjectEventPal_Npc2,                  OBJ_EVENT_PAL_TAG_NPC_2},
@@ -591,6 +593,7 @@ static const struct SpritePalette sObjectEventSpritePalettes[] = {
     {gObjectEventPaletteLight2,             OBJ_EVENT_PAL_TAG_LIGHT_2},
     {gObjectEventPaletteEmotes,             OBJ_EVENT_PAL_TAG_EMOTES},
     {gObjectEventPaletteNeonLight,          OBJ_EVENT_PAL_TAG_NEON_LIGHT},
+    {gObjectEventPaletteWindowLight,        OBJ_EVENT_PAL_TAG_WINDOW_LIGHT},
 #ifdef BUGFIX
     {NULL,                                  OBJ_EVENT_PAL_TAG_NONE},
 #else
@@ -782,6 +785,28 @@ static const u16 *const sObjectPaletteTagSets[] = {
 
 #include "data/object_events/berry_tree_graphics_tables.h"
 #include "data/field_effects/field_effect_objects.h"
+
+// Night lights placed by map (lit windows and street lamps) without using object event slots
+struct WindowLightKind
+{
+    const struct SpriteFrameImage *images;
+    const struct OamData *oam;
+    u8 width, height;
+    u8 priority; // 1 when the window is drawn on the top bg layer
+};
+struct MapLight
+{
+    u8 x, y;   // tile
+    u8 px, py; // center of the light inside the tile, in pixels
+    u8 kind;   // LIGHT_LAMP or WINDOW_LIGHT_*
+};
+struct MapLights
+{
+    u16 map;
+    const struct MapLight *lights;
+    u16 count;
+};
+#include "data/field_effects/map_lights.h"
 
 static const s16 sMovementDelaysMedium[] = {32, 64,  96, 128};
 static const s16 sMovementDelaysLong[] =   {32, 64, 128, 192}; // Unused
@@ -2744,6 +2769,10 @@ void GetFollowerAction(struct ScriptContext *ctx) // Essentially a big switch fo
 #define sLightType data[5]
 #define sLightXPos data[6]
 #define sLightYPos data[7]
+#define sMapLightId data[4] // 0 for lights from object events
+// where GetMapCoordsFromSpritePos puts a tile, relative to its top-left corner
+#define MAP_LIGHT_OFFSET_X 0
+#define MAP_LIGHT_OFFSET_Y 0
 
 // Sprite callback for light sprites
 void UpdateLightSprite(struct Sprite *sprite)
@@ -2767,7 +2796,7 @@ void UpdateLightSprite(struct Sprite *sprite)
         return;
     }
 
-    if (gTimeOfDay != TIME_NIGHT)
+    if (gTimeOfDay != TIME_NIGHT && gTimeOfDay != TIME_EVENING)
     {
         sprite->invisible = TRUE;
         return;
@@ -2848,9 +2877,96 @@ static void SpawnLightSprite(s16 x, s16 y, s16 camX, s16 camY, u32 lightType)
     }
 }
 
+static void SpawnMapLight(const struct MapLight *light, u32 id, s16 camX, s16 camY)
+{
+    struct Sprite *sprite;
+    s16 x = light->x + MAP_OFFSET, y = light->y + MAP_OFFSET;
+    u32 i;
+
+    for (i = 0; i < MAX_SPRITES; i++)
+    {
+        sprite = &gSprites[i];
+        if (sprite->inUse && sprite->callback == UpdateLightSprite && sprite->sLightXPos == x && sprite->sLightYPos == y
+         && sprite->sMapLightId == id)
+            return;
+    }
+    if (light->kind == LIGHT_LAMP)
+    {
+        const struct SpriteTemplate *template = gFieldEffectLightTemplates[LIGHT_TYPE_BALL];
+        LoadSpriteSheetByTemplate(template, 0, 0);
+        i = CreateSprite(template, 0, 0, 0);
+        if (i == MAX_SPRITES)
+            return;
+        sprite = &gSprites[i];
+        UpdateSpritePaletteByTemplate(template, sprite);
+        sprite->sLightType = LIGHT_TYPE_BALL;
+        sprite->centerToCornerVecX = -(32 >> 1);
+        sprite->centerToCornerVecY = -(32 >> 1);
+        sprite->oam.priority = 1;
+        sprite->oam.objMode = ST_OAM_OBJ_BLEND;
+    }
+    else
+    {
+        const struct WindowLightKind *kind = &sWindowLightKinds[light->kind - 1];
+        struct SpriteTemplate template = {
+            .tileTag = TAG_NONE,
+            .paletteTag = OBJ_EVENT_PAL_TAG_WINDOW_LIGHT,
+            .oam = kind->oam,
+            .anims = sAnimTable_Inanimate,
+            .images = kind->images,
+            .affineAnims = gDummySpriteAffineAnimTable,
+            .callback = UpdateLightSprite,
+        };
+        i = CreateSprite(&template, 0, 0, 0);
+        if (i == MAX_SPRITES)
+            return;
+        sprite = &gSprites[i];
+        sprite->template = &gFieldEffectObjectTemplate_PokeCenterLight; // a persistent template, same callback
+        UpdateSpritePaletteByTemplate(&template, sprite);
+        sprite->sLightType = LIGHT_TYPE_WINDOW;
+        sprite->centerToCornerVecX = -(kind->width >> 1);
+        sprite->centerToCornerVecY = -(kind->height >> 1);
+        sprite->oam.priority = kind->priority;
+        sprite->subpriority = 0xFF;
+    }
+    GetMapCoordsFromSpritePos(x + camX, y + camY, &sprite->x, &sprite->y);
+    sprite->x += light->px + MAP_LIGHT_OFFSET_X;
+    sprite->y += light->py + MAP_LIGHT_OFFSET_Y;
+    sprite->sLightXPos = x;
+    sprite->sLightYPos = y;
+    sprite->sMapLightId = id;
+    sprite->coordOffsetEnabled = TRUE;
+}
+
+static void TrySpawnMapLights(s16 camX, s16 camY)
+{
+    s16 left = gSaveBlock1Ptr->pos.x - 2;
+    s16 right = gSaveBlock1Ptr->pos.x + MAP_OFFSET_W + 2;
+    s16 top = gSaveBlock1Ptr->pos.y;
+    s16 bottom = gSaveBlock1Ptr->pos.y + MAP_OFFSET_H + 2;
+    u32 map = (gSaveBlock1Ptr->location.mapGroup << 8) | gSaveBlock1Ptr->location.mapNum;
+    u32 i, j;
+
+    if (!MapHasNaturalLight(gMapHeader.mapType))
+        return;
+    for (i = 0; i < ARRAY_COUNT(sMapLights); i++)
+    {
+        if (sMapLights[i].map != map)
+            continue;
+        for (j = 0; j < sMapLights[i].count; j++)
+        {
+            const struct MapLight *light = &sMapLights[i].lights[j];
+            s16 x = light->x + MAP_OFFSET, y = light->y + MAP_OFFSET;
+            if (top <= y && bottom >= y && left <= x && right >= x)
+                SpawnMapLight(light, j + 1, camX, camY);
+        }
+    }
+}
+
 #undef sLightType
 #undef sLightXPos
 #undef sLightYPos
+#undef sMapLightId
 
 void TrySpawnLightSprites(s16 camX, s16 camY)
 {
@@ -2860,6 +2976,7 @@ void TrySpawnLightSprites(s16 camX, s16 camY)
     s16 right = gSaveBlock1Ptr->pos.x + MAP_OFFSET_W + 2;
     s16 top = gSaveBlock1Ptr->pos.y;
     s16 bottom = gSaveBlock1Ptr->pos.y + MAP_OFFSET_H + 2;
+    TrySpawnMapLights(camX, camY);
     if (gMapHeader.events == NULL)
         return;
 
@@ -2888,6 +3005,7 @@ void TrySpawnObjectEvents(s16 cameraX, s16 cameraY)
     u8 i;
     u8 objectCount;
 
+    TrySpawnMapLights(cameraX, cameraY);
     if (gMapHeader.events != NULL)
     {
         s16 left = gSaveBlock1Ptr->pos.x - 2;

@@ -214,6 +214,8 @@ COMMON_DATA u8 gLocalLinkPlayerId = 0; // This is our player id in a multiplayer
 COMMON_DATA u8 gFieldLinkPlayerCount = 0;
 
 u8 gTimeOfDay;
+
+#define NEW_GAME_START_HOUR 8
 struct TimeBlendSettings gTimeBlend;
 s16 gTimeUpdateCounter; // playTimeVBlanks will eventually overflow, so this is used to update TOD
 
@@ -1938,6 +1940,12 @@ void CB2_NewGame(void)
     PlayTimeCounter_Start();
     ScriptContext_Init();
     UnlockPlayerFieldControls();
+#if OW_USE_FAKE_RTC
+    // The story starts at 8 in the morning; the clock then runs 60x (OW_ALTERED_TIME_RATIO):
+    // one real minute is one hour in the game. Set before the map loads so its palettes
+    // get the right time of day.
+    RtcCalcLocalTimeOffset(0, NEW_GAME_START_HOUR, 0, 0);
+#endif
     // Lilycove contest hack: the game starts in the boat cabin, not in the moving truck.
     gFieldCallback = FieldCB_WarpExitFadeFromBlack;
     gFieldCallback2 = NULL;
@@ -1945,10 +1953,6 @@ void CB2_NewGame(void)
     SetFieldVBlankCallback();
     SetMainCallback1(CB1_Overworld);
     SetMainCallback2(CB2_Overworld);
-#if OW_USE_FAKE_RTC
-    // Wall clock now track local time so we set it to 10AM to match initial wall clock time
-    RtcCalcLocalTimeOffset(0, 10, 0, 0);
-#endif
 }
 
 void CB2_WhiteOut(void)

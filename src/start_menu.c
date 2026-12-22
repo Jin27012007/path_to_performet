@@ -37,6 +37,7 @@
 #include "script.h"
 #include "sound.h"
 #include "start_menu.h"
+#include "rtc.h"
 #include "strings.h"
 #include "string_util.h"
 #include "task.h"
@@ -85,6 +86,8 @@ COMMON_DATA bool8 (*gMenuCallback)(void) = NULL;
 
 // EWRAM
 EWRAM_DATA static u8 sSafariBallsWindowId = 0;
+EWRAM_DATA static u8 sClockWindowId = 0;
+EWRAM_DATA static bool8 sClockShown = FALSE;
 EWRAM_DATA static u8 sBattlePyramidFloorWindowId = 0;
 EWRAM_DATA static u8 sStartMenuCursorPos = 0;
 EWRAM_DATA static u8 sNumStartMenuActions = 0;
@@ -153,6 +156,25 @@ static const struct WindowTemplate sWindowTemplate_SafariBalls = {
     .height = 4,
     .paletteNum = 15,
     .baseBlock = 0x8
+};
+
+// clock shown while the start menu is open (day/night cycle)
+static const struct WindowTemplate sWindowTemplate_Clock = {
+    .bg = 0,
+    .tilemapLeft = 1,
+    .tilemapTop = 1,
+    .width = 8,
+    .height = 4,
+    .paletteNum = 15,
+    .baseBlock = 0x8
+};
+
+static const u8 sText_Clock[] = _("{STR_VAR_1}:{STR_VAR_2}\n{STR_VAR_3}");
+static const u8 *const sTimeOfDayNames[TIMES_OF_DAY_COUNT] = {
+    [TIME_MORNING] = COMPOUND_STRING("Manhã"),
+    [TIME_DAY]     = COMPOUND_STRING("Dia"),
+    [TIME_EVENING] = COMPOUND_STRING("Entardecer"),
+    [TIME_NIGHT]   = COMPOUND_STRING("Noite"),
 };
 
 static const u8 *const sPyramidFloorNames[FRONTIER_STAGES_PER_CHALLENGE + 1] =
@@ -450,6 +472,21 @@ static void ShowSafariBallsWindow(void)
     CopyWindowToVram(sSafariBallsWindowId, COPYWIN_GFX);
 }
 
+static void ShowClockWindow(void)
+{
+    enum TimeOfDay time = GetTimeOfDay(); // also updates gLocalTime
+    sClockWindowId = AddWindow(&sWindowTemplate_Clock);
+    sClockShown = TRUE;
+    PutWindowTilemap(sClockWindowId);
+    DrawStdWindowFrame(sClockWindowId, FALSE);
+    ConvertIntToDecimalStringN(gStringVar1, gLocalTime.hours, STR_CONV_MODE_LEADING_ZEROS, 2);
+    ConvertIntToDecimalStringN(gStringVar2, gLocalTime.minutes, STR_CONV_MODE_LEADING_ZEROS, 2);
+    StringCopy(gStringVar3, sTimeOfDayNames[time]);
+    StringExpandPlaceholders(gStringVar4, sText_Clock);
+    AddTextPrinterParameterized(sClockWindowId, FONT_NORMAL, gStringVar4, 0, 1, TEXT_SKIP_DRAW, NULL);
+    CopyWindowToVram(sClockWindowId, COPYWIN_GFX);
+}
+
 static void ShowPyramidFloorWindow(void)
 {
     if (gSaveBlock2Ptr->frontier.curChallengeBattleNum == FRONTIER_STAGES_PER_CHALLENGE)
@@ -467,6 +504,13 @@ static void ShowPyramidFloorWindow(void)
 
 static void RemoveExtraStartMenuWindows(void)
 {
+    if (sClockShown)
+    {
+        ClearStdWindowAndFrameToTransparent(sClockWindowId, FALSE);
+        CopyWindowToVram(sClockWindowId, COPYWIN_GFX);
+        RemoveWindow(sClockWindowId);
+        sClockShown = FALSE;
+    }
     if (GetSafariZoneFlag())
     {
         ClearStdWindowAndFrameToTransparent(sSafariBallsWindowId, FALSE);
@@ -535,6 +579,8 @@ static bool32 InitStartMenuStep(void)
             ShowSafariBallsWindow();
         if (CurrentBattlePyramidLocation() != PYRAMID_LOCATION_NONE)
             ShowPyramidFloorWindow();
+        else if (!GetSafariZoneFlag())
+            ShowClockWindow();
         sInitStartMenuData[0]++;
         break;
     case 4:

@@ -2,6 +2,8 @@
 //  * Baits: using one from the bag puts it on the hook (VAR_FISHING_BAIT). While the player
 //    still has that bait, every rod cast bites for sure and the Pokémon comes from the
 //    bait's own table; one bait is spent per encounter.
+//    Each bait has a day table (morning and day) and a night table (evening and night);
+//    some Pokémon only bite at night.
 //  * Fishmonger (Lilycove pier): buys the fished species below. The specials take the party
 //    slot in VAR_0x8004 (from ChoosePartyMon).
 #include "global.h"
@@ -15,6 +17,7 @@
 #include "pokemon.h"
 #include "pokemon_storage_system.h"
 #include "random.h"
+#include "rtc.h"
 #include "string_util.h"
 #include "strings.h"
 #include "wild_encounter.h"
@@ -29,10 +32,18 @@ struct BaitMon
     u8 weight;
 };
 
+// The first entry of each table is the common one; the others get rarer and are boosted by the
+// reel minigame. Day = morning and day; night = evening and night.
 static const struct BaitMon sBaitCommon[] = {
     {SPECIES_MAGIKARP,  5, 10, 60},
     {SPECIES_TENTACOOL, 5, 10, 30},
     {SPECIES_GOLDEEN,   8, 12, 10},
+    {0},
+};
+static const struct BaitMon sBaitCommonNight[] = {
+    {SPECIES_MAGIKARP,  5, 10, 50},
+    {SPECIES_TENTACOOL, 5, 10, 30},
+    {SPECIES_CHINCHOU,  8, 12, 20},
     {0},
 };
 static const struct BaitMon sBaitSeaweed[] = {
@@ -41,10 +52,22 @@ static const struct BaitMon sBaitSeaweed[] = {
     {SPECIES_SURSKIT, 6, 10, 15},
     {0},
 };
+static const struct BaitMon sBaitSeaweedNight[] = {
+    {SPECIES_LOTAD,   5, 10, 45},
+    {SPECIES_SURSKIT, 6, 10, 30},
+    {SPECIES_PSYDUCK, 8, 12, 25},
+    {0},
+};
 static const struct BaitMon sBaitShiny[] = {
     {SPECIES_LUVDISC, 6, 12, 60},
     {SPECIES_HORSEA,  6, 12, 30},
     {SPECIES_FEEBAS,  6, 12, 10},
+    {0},
+};
+static const struct BaitMon sBaitShinyNight[] = {
+    {SPECIES_LUVDISC, 6, 12, 45},
+    {SPECIES_STARYU,  8, 12, 40},
+    {SPECIES_FEEBAS,  6, 12, 15},
     {0},
 };
 static const struct BaitMon sBaitSpicy[] = {
@@ -53,17 +76,30 @@ static const struct BaitMon sBaitSpicy[] = {
     {SPECIES_CARVANHA, 8, 12, 15},
     {0},
 };
+static const struct BaitMon sBaitSpicyNight[] = {
+    {SPECIES_CARVANHA, 8, 12, 45},
+    {SPECIES_BARBOACH, 6, 12, 30},
+    {SPECIES_QWILFISH, 8, 12, 25},
+    {0},
+};
 
 static u32 GetRareMultiplier(void);
 
+static bool32 IsFishingNight(void)
+{
+    enum TimeOfDay time = GetTimeOfDay();
+    return time == TIME_EVENING || time == TIME_NIGHT;
+}
+
 static const struct BaitMon *GetBaitTable(u16 item)
 {
+    bool32 night = IsFishingNight();
     switch (item)
     {
-    case ITEM_BAIT_COMMON:  return sBaitCommon;
-    case ITEM_BAIT_SEAWEED: return sBaitSeaweed;
-    case ITEM_BAIT_SHINY:   return sBaitShiny;
-    case ITEM_BAIT_SPICY:   return sBaitSpicy;
+    case ITEM_BAIT_COMMON:  return night ? sBaitCommonNight : sBaitCommon;
+    case ITEM_BAIT_SEAWEED: return night ? sBaitSeaweedNight : sBaitSeaweed;
+    case ITEM_BAIT_SHINY:   return night ? sBaitShinyNight : sBaitShiny;
+    case ITEM_BAIT_SPICY:   return night ? sBaitSpicyNight : sBaitSpicy;
     default:                return NULL;
     }
 }
@@ -141,7 +177,13 @@ static const struct FishPrice sFishPrices[] = {
     {SPECIES_CORPHISH,   450},
     {SPECIES_BARBOACH,   450},
     {SPECIES_CARVANHA,   600},
+    // night only
+    {SPECIES_CHINCHOU,   550},
+    {SPECIES_PSYDUCK,    450},
+    {SPECIES_STARYU,     600},
+    {SPECIES_QWILFISH,   650},
 };
+STATIC_ASSERT(ARRAY_COUNT(sFishPrices) <= 16, FishSoldMaskHas16Bits);
 
 enum {
     APPRAISE_OK,

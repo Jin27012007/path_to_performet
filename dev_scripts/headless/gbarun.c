@@ -58,6 +58,7 @@ int main(int argc, char **argv)
         else if (!strcmp(cmd, "press")) { frames(parseKeys(a), n > 0 ? n : 4); frames(0, 1); }
         else if (!strcmp(cmd, "tap")) { int t = n > 0 ? n : 1; for (int i = 0; i < t; i++) { frames(parseKeys(a), 4); frames(0, 12); } }
         else if (!strcmp(cmd, "shot")) shot(a);
+        else if (!strcmp(cmd, "peek")) { unsigned addr = strtoul(a, NULL, 16); printf("peek %08x:", addr); for (int i = 0; i < n; i++) printf(" %02x", core->rawRead8(core, addr + i, -1)); printf("\n"); fflush(stdout); }
         else if (!strcmp(cmd, "savestate")) { char p[1024]; snprintf(p, sizeof p, "%s/%s.ss", outdir, a); struct VFile *vf = VFileOpen(p, O_CREAT | O_TRUNC | O_RDWR); mCoreSaveStateNamed(core, vf, SAVESTATE_ALL); vf->close(vf); }
         else if (!strcmp(cmd, "loadstate")) { char p[1024]; snprintf(p, sizeof p, "%s/%s.ss", outdir, a); struct VFile *vf = VFileOpen(p, O_RDONLY); mCoreLoadStateNamed(core, vf, SAVESTATE_ALL); vf->close(vf); }
     }
