@@ -237,3 +237,32 @@ Substitui o Centro Pokémon e o prédio do Porto. Montado com peças do próprio
 ## Próximos passos
 * Interior da Casa 4 (sala, cozinha, quarto extra) conforme o roteiro.
 * Abertura: comercial, formulário de inscrição, cabine e chegada ao porto.
+
+## Interiores: saguão do Hotel Cove Lily e Café Litoral
+`dev_scripts/interiors/build_interiors.py` monta as duas salas só com metatiles de interior do
+próprio Emerald (mesmo ângulo ¾) e grava `data/layouts/LilycoveCity_Hotel_Lobby` e
+`data/layouts/LilycoveCity_Cafe` (`--preview DIR` gera as imagens).
+
+![saguão do hotel e o café](hotel_cafe_interiores.png)
+
+* **Saguão do hotel** (o mapa do antigo Cove Lily Motel 1F, com layout novo, 19×12): tileset do
+  saguão do Centro Pokémon / Liga Pokémon. Sem a máquina de cura e sem o tapete de Poké Bola;
+  balcão da recepção à esquerda e do concierge à direita, corredor dos quartos no fundo (com o
+  mensageiro), escada rolante só para hóspedes, sofás, mesas de vidro e palmeirinhas, que também
+  ladeiam a entrada.
+  * **Recepcionista**: oferece descanso no lounge e cura a equipe (cortesia para moradores),
+    com saudação própria à noite.
+  * **Computador** atrás do balcão: é o PC de sempre (o Centro Pokémon saiu do mapa).
+  * Concierge (fala da hóspede de Sinnoh, a rival), mensageiro, um turista de Kanto, uma
+    coordenadora e uma menina passeando; placas no mapa de Hoenn e na escada rolante.
+  * As duas folhas da porta do hotel continuam levando ao tapete (cada uma volta pela sua).
+* **Café Litoral** (mapa novo `MAP_LILYCOVE_CITY_CAFE`, 15×9): tileset da floricultura Pretty
+  Petal, o mesmo prédio usado na fachada. Balcão de madeira com caixa registradora e banquetas,
+  prateleira de grãos e biscoitos, vasos e floreiras; as **mesas redondas com cadeiras
+  vermelhas** são os mesmos sprites do terraço lá fora.
+  * **Barista**: vende bebidas e doces (Fresh Water, Soda Pop, Lemonade, Moomoo Milk, Lava
+    Cookie, Casteliacone, Lumiose Galette, Big Malasada), com saudação própria à noite.
+  * Uma coordenadora com dicas de concurso, um freguês antigo, uma fã que comenta a rival de
+    Sinnoh e um garçom circulando.
+  * A porta do café na rua virou uma porta de verdade (metatile de porta sem animação); o
+    aviso "mesas livres no terraço" saiu.

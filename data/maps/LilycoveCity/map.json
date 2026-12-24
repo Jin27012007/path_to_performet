@@ -1008,6 +1008,13 @@
       "elevation": 3,
       "dest_map": "MAP_OPENING_BOAT_CABIN",
       "dest_warp_id": "0"
+    },
+    {
+      "x": 20,
+      "y": 42,
+      "elevation": 0,
+      "dest_map": "MAP_LILYCOVE_CITY_CAFE",
+      "dest_warp_id": "0"
     }
   ],
   "coord_events": [
@@ -1089,14 +1096,6 @@
       "elevation": 0,
       "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
       "script": "LilycoveCity_EventScript_DepartmentStoreSign"
-    },
-    {
-      "type": "sign",
-      "x": 20,
-      "y": 42,
-      "elevation": 0,
-      "player_facing_dir": "BG_EVENT_PLAYER_FACING_NORTH",
-      "script": "LilycoveCity_EventScript_CafeDoor"
     },
     {
       "type": "sign",

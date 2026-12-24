@@ -1169,18 +1169,9 @@ LilycoveCity_EventScript_CafeSign::
 	msgbox LilycoveCity_Text_CafeSign, MSGBOX_SIGN
 	end
 
-LilycoveCity_EventScript_CafeDoor::
-	msgbox LilycoveCity_Text_CafeDoor, MSGBOX_SIGN
-	end
-
 LilycoveCity_Text_CafeSign:
 	.string "CAFÉ LITORAL\n"
 	.string "Café, sucos e doces à beira-mar.$"
-
-LilycoveCity_Text_CafeDoor:
-	.string "O café está lotado de coordenadores.\p"
-	.string "Um aviso na porta diz:\n"
-	.string "“Mesas livres no terraço!”$"
 
 @ --- Praia / hotel ---
 LilycoveCity_EventScript_BeachSign::

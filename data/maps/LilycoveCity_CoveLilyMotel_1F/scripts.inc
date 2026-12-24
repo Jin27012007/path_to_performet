@@ -1,129 +1,131 @@
+@ Hotel Cove Lily: the lobby (the old Cove Lily Motel's map id, with a new layout).
+@ The reception lets the player rest (heals the party), the PC behind the counter works
+@ like the one in a Pokémon Center, the bellhop keeps the corridor to the rooms and the
+@ escalator is for guests only.
 LilycoveCity_CoveLilyMotel_1F_MapScripts::
 	.byte 0
 
-LilycoveCity_CoveLilyMotel_1F_EventScript_MotelOwner::
-	lockall
-	goto_if_set FLAG_SYS_GAME_CLEAR, LilycoveCity_CoveLilyMotel_1F_EventScript_GameClear
-	goto_if_set FLAG_BADGE07_GET, LilycoveCity_CoveLilyMotel_1F_EventScript_AquaHideoutBusted
-	msgbox LilycoveCity_CoveLilyMotel_1F_Text_GuestsDoubledByMascot, MSGBOX_DEFAULT
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_FacePlayer
-	waitmovement 0
-	msgbox LilycoveCity_CoveLilyMotel_1F_Text_NoGuestsWithTeamAqua, MSGBOX_DEFAULT
-	closemessage
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_FaceOriginalDirection
-	waitmovement 0
-	releaseall
-	end
+LilycoveCity_CoveLilyMotel_1F_EventScript_Receptionist::
+	lock
+	faceplayer
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_CoveLilyMotel_1F_EventScript_ReceptionistNight  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistHello, MSGBOX_YESNO
+	goto LilycoveCity_CoveLilyMotel_1F_EventScript_ReceptionistAnswer
 
-LilycoveCity_CoveLilyMotel_1F_EventScript_AquaHideoutBusted::
-	msgbox LilycoveCity_CoveLilyMotel_1F_Text_MonFoundLostItem, MSGBOX_DEFAULT
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_FacePlayer
-	waitmovement 0
-	msgbox LilycoveCity_CoveLilyMotel_1F_Text_HeardAquaHideoutBusted, MSGBOX_DEFAULT
+LilycoveCity_CoveLilyMotel_1F_EventScript_ReceptionistNight::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistHelloNight, MSGBOX_YESNO
+LilycoveCity_CoveLilyMotel_1F_EventScript_ReceptionistAnswer::
+	goto_if_eq VAR_RESULT, NO, LilycoveCity_CoveLilyMotel_1F_EventScript_ReceptionistDecline
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistRest, MSGBOX_DEFAULT
 	closemessage
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_FaceOriginalDirection
-	waitmovement 0
-	releaseall
-	end
-
-LilycoveCity_CoveLilyMotel_1F_EventScript_GameClear::
-	msgbox LilycoveCity_CoveLilyMotel_1F_Text_HouseSittingMonCaughtBurglar, MSGBOX_DEFAULT
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_FacePlayer
-	waitmovement 0
-	msgbox LilycoveCity_CoveLilyMotel_1F_Text_BetterGetWorkingOnGuestsDinner, MSGBOX_DEFAULT
-	closemessage
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_FaceOriginalDirection
-	waitmovement 0
-	releaseall
-	end
-
-LilycoveCity_CoveLilyMotel_1F_EventScript_BlockingTV::
-	lockall
-	playse SE_PIN
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_ExclamationMark
-	waitmovement 0
-	applymovement LOCALID_MOTEL_OWNER, Common_Movement_Delay48
-	waitmovement 0
-	applymovement LOCALID_PLAYER, Common_Movement_WalkInPlaceFasterDown
-	waitmovement 0
-	msgbox LilycoveCity_CoveLilyMotel_1F_Text_CantSeeTheTV, MSGBOX_DEFAULT
-	closemessage
-	applymovement LOCALID_PLAYER, LilycoveCity_CoveLilyMotel_1F_Movement_PlayerPushFromTV
-	applymovement LOCALID_MOTEL_OWNER, LilycoveCity_CoveLilyMotel_1F_Movement_OwnerPushPlayer
-	waitmovement 0
-	applymovement LOCALID_MOTEL_OWNER, LilycoveCity_CoveLilyMotel_1F_Movement_OwnerReturn
-	waitmovement 0
+	fadescreen FADE_TO_BLACK
+	playfanfare MUS_HEAL
+	waitfanfare
+	special HealPlayerParty
+	fadescreen FADE_FROM_BLACK
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistRested, MSGBOX_DEFAULT
 	release
 	end
 
-LilycoveCity_CoveLilyMotel_1F_Movement_PlayerPushFromTV:
-	face_right
-	lock_facing_direction
-	walk_left
-	unlock_facing_direction
-	step_end
+LilycoveCity_CoveLilyMotel_1F_EventScript_ReceptionistDecline::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistDecline, MSGBOX_DEFAULT
+	release
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Movement_OwnerPushPlayer:
-	walk_up
-	step_end
+LilycoveCity_CoveLilyMotel_1F_EventScript_Concierge::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_Concierge, MSGBOX_NPC
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Movement_OwnerReturn:
-	face_down
-	walk_down
-	face_up
-	step_end
+LilycoveCity_CoveLilyMotel_1F_EventScript_Bellhop::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_Bellhop, MSGBOX_NPC
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Text_GuestsDoubledByMascot:
-	.string "Hm, so they doubled the guests by\n"
-	.string "using POKéMON as attractions?\p"
-	.string "Hm, well, maybe I should make a cute\n"
-	.string "POKéMON our inn's mascot.\p"
-	.string "I wonder if that will attract more\n"
-	.string "guests to stay with us?$"
+LilycoveCity_CoveLilyMotel_1F_EventScript_Tourist::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_Tourist, MSGBOX_NPC
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Text_NoGuestsWithTeamAqua:
-	.string "Oh, sorry, sorry!\n"
-	.string "I was too involved in watching TV!\p"
-	.string "Since that TEAM AQUA came to town,\n"
-	.string "the tourists have been staying away.$"
+LilycoveCity_CoveLilyMotel_1F_EventScript_Lady::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_Lady, MSGBOX_NPC
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Text_CantSeeTheTV:
-	.string "Hey, down in front!\n"
-	.string "I can't see the TV!$"
+LilycoveCity_CoveLilyMotel_1F_EventScript_Girl::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_Girl, MSGBOX_NPC
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Text_MonFoundLostItem:
-	.string "Amazing! You're telling me a POKéMON\n"
-	.string "found someone's lost item?\p"
-	.string "That's something. If we had some smart\n"
-	.string "POKéMON like that…\p"
-	.string "We could recover anything that our\n"
-	.string "guests mislaid…$"
+LilycoveCity_CoveLilyMotel_1F_EventScript_Escalator::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_Escalator, MSGBOX_SIGN
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Text_HeardAquaHideoutBusted:
-	.string "Oh, sorry, sorry!\n"
-	.string "I was too involved in watching TV!\p"
-	.string "I heard that someone busted\n"
-	.string "the TEAM AQUA HIDEOUT.\p"
-	.string "Thanks to that, we just booked\n"
-	.string "a reservation from a big group.\p"
-	.string "It was a company called… Uh…\n"
-	.string "GAME something…$"
+LilycoveCity_CoveLilyMotel_1F_EventScript_Map::
+	msgbox LilycoveCity_CoveLilyMotel_1F_Text_Map, MSGBOX_SIGN
+	end
 
-LilycoveCity_CoveLilyMotel_1F_Text_HouseSittingMonCaughtBurglar:
-	.string "Amazing! A house-sitting POKéMON\n"
-	.string "caught a burglar?\p"
-	.string "That's something. If we had a tough\n"
-	.string "POKéMON as a security guard…\p"
-	.string "We would be able to provide our guests\n"
-	.string "with greater safety.$"
+LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistHello:
+	.string "RECEPCIONISTA: Bem-vindo ao\n"
+	.string "Hotel Cove Lily!\p"
+	.string "Quer descansar um pouco no nosso\n"
+	.string "lounge? Seus Pokémon também\l"
+	.string "merecem uma pausa.$"
 
-LilycoveCity_CoveLilyMotel_1F_Text_BetterGetWorkingOnGuestsDinner:
-	.string "Oh, sorry, sorry!\n"
-	.string "I was too involved in watching TV.\p"
-	.string "Oh, yes. A big group of guests arrived\n"
-	.string "a little while ago.\p"
-	.string "They booked in as GAME FREAK,\n"
-	.string "so I guess they must make games.\p"
-	.string "Uh-oh, I'd better get working on\n"
-	.string "their dinner!$"
+LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistHelloNight:
+	.string "RECEPCIONISTA: Boa noite! Bem-vindo\n"
+	.string "ao Hotel Cove Lily!\p"
+	.string "Já está tarde… Quer descansar um\n"
+	.string "pouco antes de voltar para casa?$"
 
+LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistRest:
+	.string "Fique à vontade. Para os moradores\n"
+	.string "de Lilycove o lounge é cortesia!$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistRested:
+	.string "Prontinho! Você e seus Pokémon\n"
+	.string "parecem descansados.\p"
+	.string "O computador ali atrás do balcão\n"
+	.string "também está à disposição.\l"
+	.string "Volte sempre!$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_ReceptionistDecline:
+	.string "Tudo bem! Se precisar, é só\n"
+	.string "chamar. Volte sempre!$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_Concierge:
+	.string "CONCIERGE: Nesta temporada de\n"
+	.string "concursos o hotel está lotado!\p"
+	.string "Temos hóspedes de Kanto, Johto e\n"
+	.string "até de Sinnoh. Uma mocinha de\l"
+	.string "Sinnoh saiu correndo hoje cedo…\p"
+	.string "Disse que ia treinar para o\n"
+	.string "Concurso Pokémon. Que energia!$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_Bellhop:
+	.string "MENSAGEIRO: Os quartos ficam por\n"
+	.string "este corredor.\p"
+	.string "Desculpe, mas a entrada é só para\n"
+	.string "hóspedes!$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_Tourist:
+	.string "Vim de Kanto só para ver os\n"
+	.string "Concursos de Lilycove.\p"
+	.string "Da janela do meu quarto dá para\n"
+	.string "ver a piscina e o mar. Que vista!$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_Lady:
+	.string "Amanhã eu me apresento no Concurso\n"
+	.string "de Beleza.\p"
+	.string "Passei a manhã toda escovando o\n"
+	.string "pelo do meu Pokémon. Ele está\l"
+	.string "brilhando!$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_Girl:
+	.string "A piscina do hotel é enorme!\n"
+	.string "Mas a mamãe disse que só depois\l"
+	.string "do almoço…$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_Escalator:
+	.string "Escada rolante para os andares dos\n"
+	.string "quartos. Somente hóspedes.$"
+
+LilycoveCity_CoveLilyMotel_1F_Text_Map:
+	.string "Um mapa de Hoenn. Lilycove está\n"
+	.string "marcada com uma estrela.$"

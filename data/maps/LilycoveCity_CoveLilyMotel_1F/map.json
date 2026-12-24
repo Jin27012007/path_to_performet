@@ -1,8 +1,8 @@
 {
   "id": "MAP_LILYCOVE_CITY_COVE_LILY_MOTEL_1F",
   "name": "LilycoveCity_CoveLilyMotel_1F",
-  "layout": "LAYOUT_LILYCOVE_CITY_COVE_LILY_MOTEL_1F",
-  "music": "MUS_LILYCOVE",
+  "layout": "LAYOUT_LILYCOVE_CITY_HOTEL_LOBBY",
+  "music": "MUS_LILYCOVE_MUSEUM",
   "region": "REGION_HOENN",
   "region_map_section": "MAPSEC_LILYCOVE_CITY",
   "requires_flash": false,
@@ -16,53 +16,123 @@
   "connections": null,
   "object_events": [
     {
-      "local_id": "LOCALID_MOTEL_OWNER",
-      "graphics_id": "OBJ_EVENT_GFX_MAN_1",
-      "x": 10,
-      "y": 3,
+      "local_id": "LOCALID_HOTEL_RECEPTIONIST",
+      "graphics_id": "OBJ_EVENT_GFX_WOMAN_2",
+      "x": 3,
+      "y": 2,
       "elevation": 3,
-      "movement_type": "MOVEMENT_TYPE_FACE_UP",
+      "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
       "movement_range_x": 0,
       "movement_range_y": 0,
       "trainer_type": "TRAINER_TYPE_NONE",
       "trainer_sight_or_berry_tree_id": "0",
-      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_MotelOwner",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Receptionist",
+      "flag": "0"
+    },
+    {
+      "local_id": "LOCALID_HOTEL_CONCIERGE",
+      "graphics_id": "OBJ_EVENT_GFX_MAN_1",
+      "x": 16,
+      "y": 2,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
+      "movement_range_x": 0,
+      "movement_range_y": 0,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Concierge",
+      "flag": "0"
+    },
+    {
+      "local_id": "LOCALID_HOTEL_BELLHOP",
+      "graphics_id": "OBJ_EVENT_GFX_MAN_3",
+      "x": 9,
+      "y": 2,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
+      "movement_range_x": 0,
+      "movement_range_y": 0,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Bellhop",
+      "flag": "0"
+    },
+    {
+      "local_id": "LOCALID_HOTEL_TOURIST",
+      "graphics_id": "OBJ_EVENT_GFX_EXPERT_M",
+      "x": 14,
+      "y": 9,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_RIGHT",
+      "movement_range_x": 0,
+      "movement_range_y": 0,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Tourist",
+      "flag": "0"
+    },
+    {
+      "local_id": "LOCALID_HOTEL_LADY",
+      "graphics_id": "OBJ_EVENT_GFX_BEAUTY",
+      "x": 16,
+      "y": 5,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_FACE_DOWN",
+      "movement_range_x": 0,
+      "movement_range_y": 0,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Lady",
+      "flag": "0"
+    },
+    {
+      "local_id": "LOCALID_HOTEL_GIRL",
+      "graphics_id": "OBJ_EVENT_GFX_TWIN",
+      "x": 5,
+      "y": 7,
+      "elevation": 3,
+      "movement_type": "MOVEMENT_TYPE_WANDER_AROUND",
+      "movement_range_x": 2,
+      "movement_range_y": 1,
+      "trainer_type": "TRAINER_TYPE_NONE",
+      "trainer_sight_or_berry_tree_id": "0",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Girl",
       "flag": "0"
     }
   ],
   "warp_events": [
     {
-      "x": 5,
-      "y": 8,
-      "elevation": 0,
+      "x": 9,
+      "y": 11,
+      "elevation": 3,
       "dest_map": "MAP_LILYCOVE_CITY",
       "dest_warp_id": "1"
     },
     {
-      "x": 6,
-      "y": 8,
-      "elevation": 0,
+      "x": 10,
+      "y": 11,
+      "elevation": 3,
       "dest_map": "MAP_LILYCOVE_CITY",
       "dest_warp_id": "17"
+    }
+  ],
+  "coord_events": [],
+  "bg_events": [
+    {
+      "type": "sign",
+      "x": 1,
+      "y": 7,
+      "elevation": 3,
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_ANY",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Escalator"
     },
     {
-      "x": 2,
+      "type": "sign",
+      "x": 14,
       "y": 1,
-      "elevation": 0,
-      "dest_map": "MAP_LILYCOVE_CITY_COVE_LILY_MOTEL_2F",
-      "dest_warp_id": "0"
-    }
-  ],
-  "coord_events": [
-    {
-      "type": "trigger",
-      "x": 10,
-      "y": 2,
       "elevation": 3,
-      "var": "VAR_TEMP_1",
-      "var_value": "0",
-      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_BlockingTV"
+      "player_facing_dir": "BG_EVENT_PLAYER_FACING_NORTH",
+      "script": "LilycoveCity_CoveLilyMotel_1F_EventScript_Map"
     }
-  ],
-  "bg_events": []
+  ]
 }

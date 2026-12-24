@@ -16,6 +16,8 @@ from compose import DECOR
 decor_sprites.build(DECOR)
 from compose import F
 M[:] = build_city_tileset.build(M, F)
+# the cruise ship's deck warp (41,70): a blocked plank, so the player does not arrive surfing
+M[70][41] = 0x3769
 out = os.path.join(REPO, 'data/layouts/LilycoveCity/map.bin')
 open(out, 'wb').write(b''.join(struct.pack('<H', v) for r in M for v in r))
 print('wrote', out, W, 'x', H)

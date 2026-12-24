@@ -274,6 +274,7 @@ fill(-5,27,14,40,GRASS)
 for y in range(27,34):                                                      # wooden terrace x -4..13, rows 27..33
     for x in range(-4,14): put(x,y,('ART',('terrace',0,0,None,'water'),0,3))
 art('cafe',2,27,bottom='terrace')                                           # Café Litoral, door (4,30)
+_k=('cafe',2,3,None,'terrace'); _pmu.DOOR_KEYS.add(_k); put(4,30,('ART',_k,0,3))  # the café door: walk in -> café
 for k,n in enumerate(('vending_water','vending_lemonade','vending_soda')):  # drink machines (row 29 in front is free)
     art(n,10+k,27,bottom='terrace')
 decor('umbrella_set_red',-3,27,walk_rows=1)                                 # umbrella + table + two chairs (sprites)

@@ -904,6 +904,28 @@
       "layout_version": "emerald"
     },
     {
+      "id": "LAYOUT_LILYCOVE_CITY_HOTEL_LOBBY",
+      "name": "LilycoveCity_Hotel_Lobby_Layout",
+      "width": 19,
+      "height": 12,
+      "primary_tileset": "gTileset_Building",
+      "secondary_tileset": "gTileset_PokemonCenter",
+      "border_filepath": "data/layouts/LilycoveCity_Hotel_Lobby/border.bin",
+      "blockdata_filepath": "data/layouts/LilycoveCity_Hotel_Lobby/map.bin",
+      "layout_version": "emerald"
+    },
+    {
+      "id": "LAYOUT_LILYCOVE_CITY_CAFE",
+      "name": "LilycoveCity_Cafe_Layout",
+      "width": 15,
+      "height": 9,
+      "primary_tileset": "gTileset_Building",
+      "secondary_tileset": "gTileset_PrettyPetalFlowerShop",
+      "border_filepath": "data/layouts/LilycoveCity_Cafe/border.bin",
+      "blockdata_filepath": "data/layouts/LilycoveCity_Cafe/map.bin",
+      "layout_version": "emerald"
+    },
+    {
       "id": "LAYOUT_HOUSE_WITH_BED",
       "name": "HouseWithBed_Layout",
       "width": 10,
