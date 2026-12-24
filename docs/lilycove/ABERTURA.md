@@ -19,9 +19,9 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
 | 13 · O parceiro e a pesca | `LilycoveCity_House4/scripts.inc` (`ShowPartner`) | Depois do esbarrão, o pai volta para casa e espera à mesa. O jogador mostra o Pokémon adotado (grito e nome da espécie) e conversa com três escolhas: por que escolheu o parceiro (+2 / 0 / −1), o que aconteceu no caminho (+1 / 0) e o que acha da pesca (+3 / +1 / −2). O pai explica que concursos custam caro e apresenta a pesca para ganhar dinheiro: a barraquinha do bairro vende iscas, cada isca atrai um tipo de Pokémon, e o Seu Tião compra os Pokémon pescados no píer. Dá 3 Iscas Comuns, sai para o píer e aparece o **OBJETIVO**. |
 
 ## Ciclo de dia e noite
-* **Relógio interno** (`OW_USE_FAKE_RTC` + `OW_ALTERED_TIME_RATIO = GEN_8_PLA` em
-  `include/config/overworld.h`): o tempo do jogo corre 60× mais rápido, então **1 minuto real
-  = 1 hora no jogo** e um dia inteiro dura 24 minutos. Não depende do relógio do cartucho. O
+* **Relógio interno** (`OW_USE_FAKE_RTC` + `OW_ALTERED_TIME_RATIO = GEN_9` em
+  `include/config/overworld.h`): o tempo do jogo corre 20× mais rápido, então **3 minutos
+  reais = 1 hora no jogo** e um dia inteiro dura 72 minutos. Não depende do relógio do cartucho. O
   jogo novo começa às 8h (`NEW_GAME_START_HOUR` em `src/overworld.c`). O relógio só anda com
   o jogo rodando e é salvo no save.
 * **Períodos** (horários da geração 8): Manhã 6h–10h, Dia 10h–19h, Entardecer 19h–20h,
@@ -37,9 +37,15 @@ Sequência jogável, do "Novo Jogo" até o jogador ficar livre para ir ao Safari
   desenha a cidade a partir do tileset, pega o vidro de um exemplo de cada tipo de janela e
   procura todas as janelas iguais no mapa.
 * A pesca muda com o horário (abaixo).
+* **Lilycove à noite** (entardecer e noite, `gettimeofday` nos scripts): a barraquinha de iscas
+  fecha ("Ih, já fechei a barraca por hoje… volte de manhã"); o Seu Tião continua comprando e
+  comenta que à noite aparecem outros Pokémon; o pai no píer dá a dica da pesca noturna; e
+  cinco moradores (o homem perto do Centro de Concursos, o garoto rico de Kanto, o negociante
+  de arte, o marinheiro e o homem gordo) têm falas próprias da noite.
 
 ![do fim da tarde à noite em Lilycove](dia_noite.gif)
 ![luzes da cidade à noite e o relógio no menu](noite_luzes.png)
+![a barraquinha fechada, o Seu Tião e o pai à noite](falas_noite.png)
 
 ## Pesca para ganhar dinheiro
 * **Iscas** (`ITEM_BAIT_*`, bolso de Itens), vendidas na barraquinha do topo do bairro (vendedora em (48,5)):

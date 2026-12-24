@@ -49,7 +49,13 @@ LilycoveCity_EventScript_ReceivedBerry::
 	end
 
 LilycoveCity_EventScript_Man3::
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_Man3Night  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
 	msgbox LilycoveCity_Text_ContestHallInTown, MSGBOX_NPC
+	end
+
+LilycoveCity_EventScript_Man3Night::
+	msgbox LilycoveCity_Text_Man3Night, MSGBOX_NPC
 	end
 
 LilycoveCity_EventScript_Girl::
@@ -66,7 +72,13 @@ LilycoveCity_EventScript_GirlAquaGone::
 	end
 
 LilycoveCity_EventScript_RichBoy::
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_RichBoyNight  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
 	msgbox LilycoveCity_Text_ImFromKanto, MSGBOX_NPC
+	end
+
+LilycoveCity_EventScript_RichBoyNight::
+	msgbox LilycoveCity_Text_RichBoyNight, MSGBOX_NPC
 	end
 
 LilycoveCity_EventScript_Sailor2::
@@ -96,7 +108,13 @@ LilycoveCity_EventScript_Woman2AquaGone::
 	end
 
 LilycoveCity_EventScript_Man2::
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_Man2Night  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
 	msgbox LilycoveCity_Text_ImArtDealer, MSGBOX_NPC
+	end
+
+LilycoveCity_EventScript_Man2Night::
+	msgbox LilycoveCity_Text_Man2Night, MSGBOX_NPC
 	end
 
 LilycoveCity_EventScript_ExpertM1::
@@ -121,11 +139,23 @@ LilycoveCity_EventScript_ExpertM2AquaGone::
 	end
 
 LilycoveCity_EventScript_Sailor1::
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_Sailor1Night  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
 	msgbox LilycoveCity_Text_HeardTowerCalledSkyPillar, MSGBOX_NPC
 	end
 
+LilycoveCity_EventScript_Sailor1Night::
+	msgbox LilycoveCity_Text_Sailor1Night, MSGBOX_NPC
+	end
+
 LilycoveCity_EventScript_FatMan::
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_FatManNight  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
 	msgbox LilycoveCity_Text_SawTallTowerOnRoute131, MSGBOX_NPC
+	end
+
+LilycoveCity_EventScript_FatManNight::
+	msgbox LilycoveCity_Text_FatManNight, MSGBOX_NPC
 	end
 
 LilycoveCity_EventScript_Man1::
@@ -1443,9 +1473,17 @@ LilycoveCity_Text_RivalNoTime:
 LilycoveCity_EventScript_BaitVendor::
 	lock
 	faceplayer
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_BaitVendorClosed  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
 	msgbox LilycoveCity_Text_BaitVendorHello, MSGBOX_DEFAULT
 	pokemart LilycoveCity_Pokemart_Baits
 	msgbox LilycoveCity_Text_BaitVendorBye, MSGBOX_DEFAULT
+	release
+	end
+
+@ the stall closes in the evening and at night
+LilycoveCity_EventScript_BaitVendorClosed::
+	msgbox LilycoveCity_Text_BaitVendorClosed, MSGBOX_DEFAULT
 	release
 	end
 
@@ -1460,7 +1498,10 @@ LilycoveCity_Pokemart_Baits:
 LilycoveCity_EventScript_Fishmonger::
 	lock
 	faceplayer
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_FishmongerNight  @ 2 = TIME_EVENING, 3 = TIME_NIGHT
 	msgbox LilycoveCity_Text_FishmongerHello, MSGBOX_YESNO
+LilycoveCity_EventScript_FishmongerAnswer::
 	goto_if_eq VAR_RESULT, NO, LilycoveCity_EventScript_FishmongerNo
 	msgbox LilycoveCity_Text_FishmongerWhich, MSGBOX_DEFAULT
 	special ChoosePartyMon
@@ -1523,13 +1564,70 @@ LilycoveCity_EventScript_FatherPier::
 	lock
 	faceplayer
 	affinity_show AFFINITY_FATHER
+	gettimeofday
+	goto_if_ge VAR_0x8000, 2, LilycoveCity_EventScript_FatherPierNight  @ 2 = TIME_EVENING
 	msgbox LilycoveCity_Text_FatherPier, MSGBOX_DEFAULT
+LilycoveCity_EventScript_FatherPierEnd::
 	closemessage
 	affinity_hide
 	applymovement VAR_LAST_TALKED, Common_Movement_FaceOriginalDirection
 	waitmovement 0
 	release
 	end
+
+LilycoveCity_EventScript_FishmongerNight::
+	msgbox LilycoveCity_Text_FishmongerHelloNight, MSGBOX_YESNO
+	goto LilycoveCity_EventScript_FishmongerAnswer
+
+LilycoveCity_EventScript_FatherPierNight::
+	msgbox LilycoveCity_Text_FatherPierNight, MSGBOX_DEFAULT
+	goto LilycoveCity_EventScript_FatherPierEnd
+
+LilycoveCity_Text_BaitVendorClosed:
+	.string "VENDEDORA: Ih, já fechei a barraca\n"
+	.string "por hoje.\p"
+	.string "Volte de manhã, que tem isca\n"
+	.string "fresquinha!$"
+
+LilycoveCity_Text_FishmongerHelloNight:
+	.string "SEU TIÃO: Pescando de noite? Assim\n"
+	.string "que eu gosto!\p"
+	.string "À noite aparecem uns Pokémon que\n"
+	.string "de dia não dão as caras.\p"
+	.string "Tem algum para mim?$"
+
+LilycoveCity_Text_FatherPierNight:
+	.string "PAI: Já escureceu, hein?\p"
+	.string "De noite outros Pokémon mordem a\n"
+	.string "isca. Com a Brilhante já vi até\l"
+	.string "Staryu por aqui.\p"
+	.string "Só não volta muito tarde pra casa.$"
+
+LilycoveCity_Text_Man3Night:
+	.string "As luzes do Centro de Concursos\n"
+	.string "ficam lindas à noite.\p"
+	.string "Dizem que os coordenadores ensaiam\n"
+	.string "até de madrugada.$"
+
+LilycoveCity_Text_RichBoyNight:
+	.string "Em Kanto as noites são barulhentas.\p"
+	.string "Aqui só se escuta o mar.\n"
+	.string "Que paz…$"
+
+LilycoveCity_Text_Man2Night:
+	.string "O museu já fechou, que pena.\p"
+	.string "Mas aquelas janelas acesas de noite\n"
+	.string "já são uma obra de arte.$"
+
+LilycoveCity_Text_Sailor1Night:
+	.string "De noite o mar fica calmo.\p"
+	.string "Bom pra pescar, se você tiver\n"
+	.string "paciência.$"
+
+LilycoveCity_Text_FatManNight:
+	.string "Já é hora do jantar?\p"
+	.string "Esse cheiro de peixe frito vindo\n"
+	.string "do píer está me matando…$"
 
 LilycoveCity_Text_BaitVendorHello:
 	.string "VENDEDORA: Iscas fresquinhas!\n"
